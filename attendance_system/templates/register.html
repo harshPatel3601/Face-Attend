@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="max-w-2xl mx-auto my-10 bg-white p-10 rounded-2xl shadow-lg border border-gray-100">
+    <div class="text-center mb-8">
+        <h2 class="text-3xl font-bold text-purple-700">Join Face Track</h2>
+        <p class="text-gray-500">Create your account as a Student or Professor</p>
+    </div>
+
+    {% if form.errors %}
+    <div class="mb-6 p-4 bg-red-50 border-l-4 border-red-500 text-red-700 text-sm">
+        <p class="font-bold">Please correct the following errors:</p>
+        <ul class="list-disc ml-5">
+            {% for field in form %}
+            {% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}
+            {% endfor %}
+            {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="POST" class="space-y-4">
+        {% csrf_token %}
+
+        <div class="grid grid-cols-2 gap-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Username</label>
+                <div class="form-input-wrapper">{{ form.username }}</div>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                <div class="form-input-wrapper">{{ form.email }}</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">First Name</label>
+                <div class="form-input-wrapper">{{ form.first_name }}</div>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
+                <div class="form-input-wrapper">{{ form.last_name }}</div>
+            </div>
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+            <div class="form-input-wrapper">{{ form.password }}</div>
+        </div>
+
+        <hr class="my-4 border-gray-100">
+
+        <div class="grid grid-cols-3 gap-4">
+            <div>
+                <label class="block text-sm font-medium text-purple-600 mb-1">I am a...</label>
+                <div class="form-input-wrapper">{{ form.user_type }}</div>
+            </div>
+            <div class="col-span-2">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Department</label>
+                <div class="form-input-wrapper">{{ form.department }}</div>
+            </div>
+        </div>
+
+        <div id="subject-section">
+            <label class="block text-sm font-medium text-gray-700 mb-1">
+                Subject (Professors only)
+            </label>
+            <div class="form-input-wrapper">{{ form.subject_name }}</div>
+        </div>
+
+        <div id="roll-no-section">
+            <label class="block text-sm font-medium text-gray-700 mb-1">Roll Number (Students only)</label>
+            <div class="form-input-wrapper">{{ form.roll_no }}</div>
+            <p class="text-[10px] text-gray-400 mt-1 italic">This ID will be used for your Face Recognition dataset
+                folder.</p>
+        </div>
+
+        <button type="submit"
+            class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl transition duration-200 shadow-md mt-6">
+            Register Account
+        </button>
+
+        <p class="text-center text-sm text-gray-500 mt-4">
+            Already have an account? <a href="{% url 'login' %}"
+                class="text-purple-600 font-semibold hover:underline">Login here</a>
+        </p>
+    </form>
+</div>
+
+<style>
+    /* Styling the Django-generated inputs to look like Tailwind inputs */
+    input,
+    select {
+        width: 100%;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.5rem;
+        outline: none;
+        transition: border-color 0.2s;
+    }
+
+    input:focus,
+    select:focus {
+        border-color: #9333ea;
+        box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.1);
+    }
+</style>
+
+<script>
+    const typeSelect = document.querySelector('select[name="user_type"]');
+    const rollSection = document.getElementById('roll-no-section');
+    const subjectSection = document.getElementById('subject-section');
+
+    function toggleFields() {
+        if (typeSelect.value === 'Professor') {
+            rollSection.style.display = 'none';
+            subjectSection.style.display = 'block';
+        } else {
+            rollSection.style.display = 'block';
+            subjectSection.style.display = 'none';
+        }
+    }
+
+    typeSelect.addEventListener('change', toggleFields);
+    window.onload = toggleFields;
+</script>
+{% endblock %}

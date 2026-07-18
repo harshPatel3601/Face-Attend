@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto">
+    <div class="flex justify-between items-center mb-8">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-800">Attendance History</h1>
+            <p class="text-gray-500">Records grouped by date.</p>
+        </div>
+        <div class="bg-purple-100 text-purple-700 px-4 py-2 rounded-full font-semibold shadow-sm">
+            Total Logs: {{ logs.count }}
+        </div>
+    </div>
+
+    <div class="space-y-8">
+        {% for log in logs %}
+            
+            {% ifchanged log.date %}
+                {% if not forloop.first %} 
+                    </tbody></table></div> {% endif %}
+                
+                <div class="flex items-center space-x-4 mb-4">
+                    <div class="h-px bg-gray-200 flex-1"></div>
+                    <span class="bg-gray-100 text-gray-600 px-4 py-1 rounded-full text-sm font-bold shadow-sm border border-gray-200">
+                        🗓️ {{ log.date|date:"l, F d, Y" }}
+                    </span>
+                    <div class="h-px bg-gray-200 flex-1"></div>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden mb-6">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500">
+                                <th class="p-4 font-semibold">Student Name</th>
+                                <th class="p-4 font-semibold">Subject</th>
+                                <th class="p-4 font-semibold">Time Recorded</th>
+                                <th class="p-4 font-semibold">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-50">
+            {% endifchanged %}
+
+            <tr class="hover:bg-gray-50 transition-colors">
+                <td class="p-4">
+                    <div class="flex items-center">
+                        <div class="h-8 w-8 rounded-full bg-purple-100 flex items-center justify-center text-purple-700 font-bold mr-3 text-xs border border-purple-200">
+                            {{ log.student.username|slice:":2"|upper }}
+                        </div>
+                        <span class="font-medium text-gray-700">{{ log.student.get_full_name|default:log.student.username }}</span>
+                    </div>
+                </td>
+                <td class="p-4 text-gray-600">
+                    <span class="px-2 py-1 bg-gray-50 rounded border border-gray-100 text-xs">{{ log.subject.name }}</span>
+                </td>
+                <td class="p-4 text-gray-500 text-sm italic">{{ log.time|time:"H:i A" }}</td>
+                <td class="p-4">
+                    {% if log.status == 'Present' %}
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                        <span class="w-1.5 h-1.5 mr-1.5 bg-green-500 rounded-full"></span>
+                        Present
+                    </span>
+                    {% else %}
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                        <span class="w-1.5 h-1.5 mr-1.5 bg-red-500 rounded-full"></span>
+                        Absent
+                    </span>
+                    {% endif %}
+                </td>
+            </tr>
+
+            {% if forloop.last %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+
+        {% empty %}
+            <div class="bg-white p-20 text-center rounded-xl border border-dashed border-gray-300">
+                <p class="text-gray-400 text-lg italic">No attendance records found yet.</p>
+                <a href="{% url 'dashboard' %}" class="mt-4 inline-block text-purple-600 font-semibold hover:underline">Go to Dashboard →</a>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

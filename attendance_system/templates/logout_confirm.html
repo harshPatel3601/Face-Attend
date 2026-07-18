@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="min-h-[70vh] flex items-center justify-center px-4">
+    <div class="max-w-md w-full bg-white rounded-xl shadow-lg p-8 border border-gray-100 transition-all hover:shadow-xl">
+        <div class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-red-100 mb-6">
+            <svg class="h-8 w-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+        </div>
+
+        <div class="text-center">
+            <h2 class="text-2xl font-bold text-gray-800 mb-2">Confirm Logout</h2>
+            <p class="text-gray-600 mb-8">Are you sure you want to end your session? You will need to log in again to take attendance.</p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row-reverse gap-3">
+            <form method="POST" action="{% url 'logout' %}" class="w-full sm:w-1/2">
+                {% csrf_token %}
+                <button type="submit" 
+                        class="w-full inline-flex justify-center items-center px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500">
+                    Yes, Logout
+                </button>
+            </form>
+            
+            <a href="{% url 'dashboard' %}" 
+               class="w-full sm:w-1/2 inline-flex justify-center items-center px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg transition-colors border border-gray-200">
+                Cancel
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
