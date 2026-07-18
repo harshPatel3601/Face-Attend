@@ -25,7 +25,13 @@ SECRET_KEY = 'REDACTED-ROTATED-SECRET-KEY'
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    
+    'face-attend-student-k3h0tdvcs-harshpatel3601s-projects.vercel.app',
+    '.vercel.app',
+    'localhost',
+    '127.0.0.1',
+]
 
 
 # Application definition
