@@ -1,0 +1,9 @@
+venv/
+env/
+.venv/
+__pycache__/
+*.pyc
+dataset/
+trainer/
+media/
+db.sqlite3
