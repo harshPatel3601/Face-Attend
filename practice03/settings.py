@@ -31,11 +31,9 @@ SECRET_KEY = 'REDACTED-ROTATED-SECRET-KEY'
 DEBUG = True
 
 ALLOWED_HOSTS = [
-    
-    'face-attend-student-k3h0tdvcs-harshpatel3601s-projects.vercel.app',
-    '.vercel.app',
-    'localhost',
-    '127.0.0.1',
+    'face-attend-9fvp.onrender.com',
+    'localhost', 
+    '127.0.0.1'
 ]
 
 
