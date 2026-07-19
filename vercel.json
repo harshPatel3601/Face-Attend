@@ -1,0 +1,28 @@
+{
+  "builds": [
+    {
+      "src": "practice03/wsgi.py",
+      "use": "@vercel/python",
+      "config": {
+        "excludeFiles": [
+          "dataset/**", 
+          "trainer/**", 
+          "media/**", 
+          "venv/**", 
+          ".venv/**", 
+          "*.sqlite3", 
+          "**/__pycache__/**", 
+          "**/*.pyc", 
+          ".pytest_cache/**", 
+          ".vscode/**"
+        ]
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "practice03/wsgi.py"
+    }
+  ]
+}

@@ -7,3 +7,6 @@ dataset/
 trainer/
 media/
 db.sqlite3
+.pytest_cache/
+.vscode/
+*.log
