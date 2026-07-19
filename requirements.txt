@@ -2,7 +2,7 @@ Django==6.0.3
 dj-database-url==3.1.2
 psycopg2-binary==2.9.12
 opencv-contrib-python-headless==4.9.0.80
-numpy==2.4.3
+numpy==1.26.4
 pillow==12.1.1
 cloudinary
 gunicorn
