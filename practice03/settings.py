@@ -28,14 +28,10 @@ SECRET_KEY = 'REDACTED-ROTATED-SECRET-KEY'
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-# Add this to allow CSRF tokens from your Vercel domain
-CSRF_TRUSTED_ORIGINS = [
-    'https://faceattends.vercel.app',
-]
-
-# Ensure you also have the domain in your allowed hosts
 ALLOWED_HOSTS = [
-    'faceattends.vercel.app',
+    
+    'face-attend-student-k3h0tdvcs-harshpatel3601s-projects.vercel.app',
+    '.vercel.app',
     'localhost',
     '127.0.0.1',
 ]
