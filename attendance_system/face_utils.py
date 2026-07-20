@@ -154,7 +154,7 @@ def process_single_recognition_frame(img):
         student_id, confidence = recognizer.predict(face_img)
 
         # Confidence < 50 means it's a good match (lower is better in LBPH)
-        if confidence < 50:
+        if confidence < 80:
             return student_id
             
     return None
