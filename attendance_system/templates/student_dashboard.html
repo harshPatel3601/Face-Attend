@@ -1,13 +1,4 @@
-Here is your fully mobile-optimized `student_dashboard.html`.
 
-I have made the following specific tweaks to ensure it looks perfect on a phone:
-
-1. **Header Section:** I updated the top section (`flex-col sm:flex-row`) so that on a mobile phone, the "Roll No" badge drops neatly below your welcome message and stretches to be easily readable, instead of squishing against the title.
-2. **Table Wrapper:** You already had the `overflow-x-auto` wrapper (great job!), but I added `min-w-[500px]` to the actual `<table ...>` tag. This guarantees the columns won't compress and wrap text weirdly on narrow screens, ensuring the horizontal scroll activates properly.
-
-### Replace your `student_dashboard.html` with this code:
-
-```html
 {% extends 'base.html' %}
 
 {% block content %}
@@ -122,4 +113,3 @@ I have made the following specific tweaks to ensure it looks perfect on a phone:
 </div>
 {% endblock %}
 
-```
