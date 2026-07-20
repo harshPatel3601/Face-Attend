@@ -1,19 +1,31 @@
+Here is your fully mobile-optimized `student_dashboard.html`.
+
+I have made the following specific tweaks to ensure it looks perfect on a phone:
+
+1. **Header Section:** I updated the top section (`flex-col sm:flex-row`) so that on a mobile phone, the "Roll No" badge drops neatly below your welcome message and stretches to be easily readable, instead of squishing against the title.
+2. **Table Wrapper:** You already had the `overflow-x-auto` wrapper (great job!), but I added `min-w-[500px]` to the actual `<table ...>` tag. This guarantees the columns won't compress and wrap text weirdly on narrow screens, ensuring the horizontal scroll activates properly.
+
+### Replace your `student_dashboard.html` with this code:
+
+```html
 {% extends 'base.html' %}
 
 {% block content %}
 <div class="container mx-auto">
-    <div class="flex justify-between items-center mb-8">
+    <!-- FIXED: Header now stacks vertically on mobile, and the Roll No badge expands -->
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 sm:gap-0 mb-8">
         <div>
             <h1 class="text-2xl font-bold text-gray-800">Student Dashboard</h1>
             <p class="text-gray-500">Welcome back, {{ request.user.first_name }}!</p>
         </div>
-        <div class="text-right">
-            <span class="bg-purple-100 text-purple-700 px-4 py-2 rounded-lg font-semibold">
+        <div class="w-full sm:w-auto">
+            <div class="block w-full sm:inline-block text-center bg-purple-100 text-purple-700 px-4 py-2.5 rounded-lg font-semibold shadow-sm">
                 Roll No: {{ request.user.userprofile.roll_no }}
-            </span>
+            </div>
         </div>
     </div>
 
+    <!-- Stats Grid (Already mobile responsive) -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
             <div class="flex items-center justify-between mb-4">
@@ -60,12 +72,15 @@
         </div>
     </div>
 
+    <!-- Attendance Logs Section -->
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         <div class="p-6 border-b border-gray-50">
             <h3 class="text-lg font-bold text-gray-800">Today's Attendance Logs</h3>
         </div>
+        
+        <!-- FIXED: Added min-w-[500px] to the table to ensure scrolling on mobile -->
         <div class="overflow-x-auto">
-            <table class="w-full text-left">
+            <table class="w-full text-left min-w-[500px] md:min-w-full">
                 <thead class="bg-gray-50 text-gray-500 text-sm uppercase">
                     <tr>
                         <th class="px-6 py-4 font-medium">Date</th>
@@ -106,3 +121,5 @@
     </div>
 </div>
 {% endblock %}
+
+```

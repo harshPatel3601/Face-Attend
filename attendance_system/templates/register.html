@@ -1,108 +1,130 @@
+Here is your fully mobile-optimized `register.html` page.
+
+The main issue with your previous code was the use of `grid-cols-2` and `grid-cols-3`. On a desktop, having forms side-by-side looks great, but on a mobile phone, it squished the input boxes so much that they were hard to tap!
+
+I made the following changes to fix this:
+
+1. **Responsive Grids:** I changed the layouts to `grid-cols-1 sm:grid-cols-2`. This means on a phone, every input will stack vertically to give the user maximum width, but on a tablet or laptop, they will sit beautifully side-by-side.
+2. **Larger Input Boxes:** I updated your custom CSS block at the bottom to increase the padding (`0.75rem 1rem`). This makes the input boxes taller, which is much better for users tapping with their thumbs.
+3. **Adaptive Container Padding:** Changed `p-10` to `p-6 sm:p-10` so the white box doesn't get pushed off the edge of small phone screens.
+
+### Replace your `register.html` with this code:
+
+```html
 {% extends 'base.html' %}
 {% block content %}
-<div class="max-w-2xl mx-auto my-10 bg-white p-10 rounded-2xl shadow-lg border border-gray-100">
+<div class="max-w-2xl mx-auto my-6 sm:my-10 bg-white p-6 sm:p-10 rounded-3xl shadow-xl border border-gray-100 transition-all">
     <div class="text-center mb-8">
-        <h2 class="text-3xl font-bold text-purple-700">Join Face Track</h2>
-        <p class="text-gray-500">Create your account as a Student or Professor</p>
+        <h2 class="text-3xl font-bold text-purple-700 tracking-tight">Join Face Track</h2>
+        <p class="text-gray-500 mt-2 text-sm sm:text-base">Create your account as a Student or Professor</p>
     </div>
 
     {% if form.errors %}
-    <div class="mb-6 p-4 bg-red-50 border-l-4 border-red-500 text-red-700 text-sm">
-        <p class="font-bold">Please correct the following errors:</p>
-        <ul class="list-disc ml-5">
+    <div class="mb-6 p-4 bg-red-50 border-l-4 border-red-500 text-red-700 text-sm rounded-r-lg">
+        <p class="font-bold mb-2">Please correct the following errors:</p>
+        <ul class="list-disc ml-5 space-y-1">
             {% for field in form %}
-            {% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}
+                {% for error in field.errors %}<li><span class="font-medium">{{ field.label }}:</span> {{ error }}</li>{% endfor %}
             {% endfor %}
             {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
         </ul>
     </div>
     {% endif %}
 
-    <form method="POST" class="space-y-4">
+    <form method="POST" class="space-y-5">
         {% csrf_token %}
 
-        <div class="grid grid-cols-2 gap-4">
+        <!-- FIXED: Stacks on mobile, side-by-side on sm+ screens -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Username</label>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Username</label>
                 <div class="form-input-wrapper">{{ form.username }}</div>
             </div>
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Email</label>
                 <div class="form-input-wrapper">{{ form.email }}</div>
             </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">First Name</label>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">First Name</label>
                 <div class="form-input-wrapper">{{ form.first_name }}</div>
             </div>
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Last Name</label>
                 <div class="form-input-wrapper">{{ form.last_name }}</div>
             </div>
         </div>
 
         <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Password</label>
             <div class="form-input-wrapper">{{ form.password }}</div>
         </div>
 
-        <hr class="my-4 border-gray-100">
+        <hr class="my-6 border-gray-100">
 
-        <div class="grid grid-cols-3 gap-4">
+        <!-- FIXED: User Type and Dept stack on phones, but take up 1/3 and 2/3 space on tablets/desktops -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
             <div>
-                <label class="block text-sm font-medium text-purple-600 mb-1">I am a...</label>
+                <label class="block text-xs font-bold text-purple-600 uppercase tracking-wider mb-2">I am a...</label>
                 <div class="form-input-wrapper">{{ form.user_type }}</div>
             </div>
-            <div class="col-span-2">
-                <label class="block text-sm font-medium text-gray-700 mb-1">Department</label>
+            <div class="sm:col-span-2">
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Department</label>
                 <div class="form-input-wrapper">{{ form.department }}</div>
             </div>
         </div>
 
-        <div id="subject-section">
-            <label class="block text-sm font-medium text-gray-700 mb-1">
-                Subject (Professors only)
+        <div id="subject-section" class="pt-2">
+            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
+                Subject <span class="text-gray-400 lowercase font-normal">(Professors only)</span>
             </label>
             <div class="form-input-wrapper">{{ form.subject_name }}</div>
         </div>
 
-        <div id="roll-no-section">
-            <label class="block text-sm font-medium text-gray-700 mb-1">Roll Number (Students only)</label>
+        <div id="roll-no-section" class="pt-2">
+            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
+                Roll Number <span class="text-gray-400 lowercase font-normal">(Students only)</span>
+            </label>
             <div class="form-input-wrapper">{{ form.roll_no }}</div>
-            <p class="text-[10px] text-gray-400 mt-1 italic">This ID will be used for your Face Recognition dataset
-                folder.</p>
+            <p class="text-[11px] text-gray-400 mt-2 italic bg-gray-50 p-2 rounded-lg border border-gray-100">
+                ℹ️ This ID will be used for your Face Recognition dataset folder.
+            </p>
         </div>
 
+        <!-- FIXED: Touch-friendly button padding and active state scaling -->
         <button type="submit"
-            class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl transition duration-200 shadow-md mt-6">
+            class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 sm:py-4 rounded-xl transition-all active:scale-95 shadow-lg shadow-purple-200 mt-8">
             Register Account
         </button>
 
-        <p class="text-center text-sm text-gray-500 mt-4">
+        <p class="text-center text-sm text-gray-500 mt-6">
             Already have an account? <a href="{% url 'login' %}"
-                class="text-purple-600 font-semibold hover:underline">Login here</a>
+                class="text-purple-600 font-bold hover:underline ml-1">Login here</a>
         </p>
     </form>
 </div>
 
 <style>
-    /* Styling the Django-generated inputs to look like Tailwind inputs */
+    /* Styling the Django-generated inputs for better mobile touch targets */
     input,
     select {
         width: 100%;
-        padding: 0.5rem 0.75rem;
-        border: 1px solid #e5e7eb;
-        border-radius: 0.5rem;
+        padding: 0.75rem 1rem; /* Increased padding for thumbs */
+        border: 1px solid #e2e8f0;
+        border-radius: 0.75rem; /* xl border radius to match UI */
         outline: none;
-        transition: border-color 0.2s;
+        transition: all 0.2s;
+        background-color: #f8fafc; /* Slate-50 background */
+        font-size: 0.875rem; /* sm text */
     }
 
     input:focus,
     select:focus {
+        background-color: #ffffff;
         border-color: #9333ea;
-        box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.1);
+        box-shadow: 0 0 0 3px rgba(147, 51, 234, 0.1);
     }
 </style>
 
@@ -125,3 +147,5 @@
     window.onload = toggleFields;
 </script>
 {% endblock %}
+
+```

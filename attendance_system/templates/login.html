@@ -1,28 +1,46 @@
+Here is your fully mobile-optimized `login.html` page.
+
+Your original design is already gorgeous, so I focused purely on spacing and scaling. The main issues on mobile were the massive `p-12` padding (which crushes the form on tiny screens) and text sizes being a bit too large.
+
+Here is what changed:
+
+1. **Adaptive Padding:** Used `p-6` for mobile, `sm:p-8` for tablets, and `md:p-12` for desktops.
+2. **Typography Scaling:** Headings adjust from `text-3xl` on mobile to `text-4xl` on larger screens.
+3. **Space Saving:** The "SmartSystem v3.0" decorative box on the left panel is hidden on ultra-small mobile screens (`hidden sm:block`) so the user doesn't have to scroll forever just to reach the login form.
+4. **Thumb-Friendly Taps:** Expanded the tap area on the inputs (`py-3.5`) and gave the "Create Account" link some breathing room if it wraps to a new line.
+
+### Replace your `login.html` with this code:
+
+```html
 {% extends 'base.html' %}
 
 {% block content %}
-<div class="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+<div class="flex items-center justify-center bg-slate-50 py-4">
     <div class="max-w-4xl w-full bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row min-h-[600px] border border-slate-100">
         
-        <div class="md:w-1/2 bg-gradient-to-br from-indigo-700 to-purple-800 p-12 text-white flex flex-col justify-between relative">
+        <!-- Left Side: Branding & Welcome -->
+        <!-- FIXED: Scaled down padding on mobile (p-8) and desktop (md:p-12) -->
+        <div class="md:w-1/2 bg-gradient-to-br from-indigo-700 to-purple-800 p-8 md:p-12 text-white flex flex-col justify-between relative">
             <div class="relative z-10">
-                <div class="flex items-center space-x-3 mb-8">
+                <div class="flex items-center space-x-3 mb-6 md:mb-8">
                     <div class="p-2 bg-white/20 backdrop-blur-md rounded-xl">
-                        <span class="font-bold text-xl">F/T</span>
+                        <span class="font-bold text-lg md:text-xl">F/T</span>
                     </div>
-                    <span class="text-xl font-bold tracking-tight">Face Track</span>
+                    <span class="text-lg md:text-xl font-bold tracking-tight">Face Track</span>
                 </div>
-                <h1 class="text-4xl font-extrabold leading-tight mb-4">
+                <!-- FIXED: Scaled typography for mobile (text-3xl to md:text-4xl) -->
+                <h1 class="text-3xl md:text-4xl font-extrabold leading-tight mb-4">
                     Smart Attendance, <br>
                     <span class="text-indigo-200">Simplified.</span>
                 </h1>
-                <p class="text-indigo-100 text-lg opacity-80">Our AI recognition system ensures secure and seamless check-ins for every session.</p>
+                <p class="text-indigo-100 text-base md:text-lg opacity-80">Our AI recognition system ensures secure and seamless check-ins for every session.</p>
             </div>
 
-            <div class="relative z-10 bg-white/10 backdrop-blur-lg border border-white/20 p-6 rounded-2xl">
-                <p class="text-sm italic opacity-90">"The fastest way to manage your academic presence."</p>
+            <!-- FIXED: Hidden on ultra-small screens to push the login form higher up -->
+            <div class="relative z-10 bg-white/10 backdrop-blur-lg border border-white/20 p-4 md:p-6 rounded-2xl mt-8 md:mt-0 hidden sm:block">
+                <p class="text-xs md:text-sm italic opacity-90">"The fastest way to manage your academic presence."</p>
                 <div class="mt-4 flex items-center space-x-3">
-                    <div class="w-10 h-10 rounded-full bg-indigo-400 flex items-center justify-center font-bold text-sm">AI</div>
+                    <div class="w-8 h-8 md:w-10 md:h-10 rounded-full bg-indigo-400 flex items-center justify-center font-bold text-xs md:text-sm">AI</div>
                     <div>
                         <p class="text-xs font-bold">SmartSystem v3.0</p>
                         <p class="text-[10px] opacity-60">Verified Security</p>
@@ -31,10 +49,12 @@
             </div>
         </div>
 
-        <div class="md:w-1/2 p-12 flex flex-col justify-center bg-white">
-            <div class="mb-10 text-center md:text-left">
-                <h2 class="text-3xl font-bold text-slate-800">Welcome Back</h2>
-                <p class="text-slate-500 mt-2">Please enter your details to stay connected.</p>
+        <!-- Right Side: Login Form -->
+        <!-- FIXED: Scaled padding (p-6 to sm:p-8 to md:p-12) to stop the form from squishing -->
+        <div class="md:w-1/2 p-6 sm:p-8 md:p-12 flex flex-col justify-center bg-white">
+            <div class="mb-8 md:mb-10 text-center md:text-left">
+                <h2 class="text-2xl md:text-3xl font-bold text-slate-800">Welcome Back</h2>
+                <p class="text-slate-500 mt-2 text-sm md:text-base">Please enter your details to stay connected.</p>
             </div>
 
             {% if form.errors %}
@@ -43,22 +63,24 @@
             </div>
             {% endif %}
 
-            <form method="POST" class="space-y-6">
+            <form method="POST" class="space-y-5 md:space-y-6">
                 {% csrf_token %}
                 <div>
-                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Username</label>
+                    <label class="block text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Username</label>
+                    <!-- FIXED: py-3.5 on mobile for better touch targets -->
                     <input type="text" name="username" 
-                        class="block w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none transition-all placeholder-slate-300 bg-slate-50 focus:bg-white" 
+                        class="block w-full px-4 py-3.5 md:py-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none transition-all placeholder-slate-300 bg-slate-50 focus:bg-white text-sm md:text-base" 
                         placeholder="Your unique ID" required>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Password</label>
+                    <label class="block text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Password</label>
                     <div class="relative">
                         <input type="password" name="password" id="password_field"
-                            class="block w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none transition-all placeholder-slate-300 bg-slate-50 focus:bg-white" 
+                            class="block w-full px-4 py-3.5 md:py-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none transition-all placeholder-slate-300 bg-slate-50 focus:bg-white text-sm md:text-base" 
                             placeholder="••••••••" required>
-                        <button type="button" onclick="togglePassword()" class="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 transition-colors">
+                        <!-- FIXED: Added extra padding (p-2) to the eye icon so it's easier to tap -->
+                        <button type="button" onclick="togglePassword()" class="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-indigo-600 transition-colors">
                             <svg id="eye_icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
@@ -67,7 +89,7 @@
                     </div>
                 </div>
 
-                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-xl shadow-lg shadow-indigo-100 transition-all active:scale-[0.98] flex items-center justify-center group">
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-xl shadow-lg shadow-indigo-100 transition-all active:scale-[0.98] flex items-center justify-center group mt-2">
                     <span>Sign In</span>
                     <svg class="w-5 h-5 ml-2 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
@@ -75,9 +97,10 @@
                 </button>
             </form>
 
-            <div class="mt-10 text-center">
+            <div class="mt-8 md:mt-10 text-center">
                 <p class="text-sm text-slate-500">Don't have an account? 
-                    <a href="{% url 'register' %}" class="text-indigo-600 font-bold hover:underline ml-1">Create Account</a>
+                    <!-- FIXED: Made the link block-level on tiny screens so it doesn't wrap awkwardly -->
+                    <a href="{% url 'register' %}" class="text-indigo-600 font-bold hover:underline ml-1 block sm:inline mt-2 sm:mt-0 py-2 sm:py-0">Create Account</a>
                 </p>
             </div>
         </div>
@@ -92,3 +115,5 @@ function togglePassword() {
 }
 </script>
 {% endblock %}
+
+```

@@ -17,7 +17,8 @@
             
             {% ifchanged log.date %}
                 {% if not forloop.first %} 
-                    </tbody></table></div> {% endif %}
+                    </tbody></table></div></div> <!-- Notice the extra </div> added here for the new wrapper -->
+                {% endif %}
                 
                 <div class="flex items-center space-x-4 mb-4">
                     <div class="h-px bg-gray-200 flex-1"></div>
@@ -28,16 +29,19 @@
                 </div>
 
                 <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden mb-6">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500">
-                                <th class="p-4 font-semibold">Student Name</th>
-                                <th class="p-4 font-semibold">Subject</th>
-                                <th class="p-4 font-semibold">Time Recorded</th>
-                                <th class="p-4 font-semibold">Status</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-50">
+                    <!-- NEW: Horizontal scroll wrapper for mobile -->
+                    <div class="overflow-x-auto">
+                        <!-- NEW: Added min-w-[600px] to force scrolling on tiny screens -->
+                        <table class="w-full text-left border-collapse min-w-[600px] md:min-w-full">
+                            <thead>
+                                <tr class="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500">
+                                    <th class="p-4 font-semibold">Student Name</th>
+                                    <th class="p-4 font-semibold">Subject</th>
+                                    <th class="p-4 font-semibold">Time Recorded</th>
+                                    <th class="p-4 font-semibold">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-50">
             {% endifchanged %}
 
             <tr class="hover:bg-gray-50 transition-colors">
@@ -71,6 +75,7 @@
             {% if forloop.last %}
                         </tbody>
                     </table>
+                    </div> <!-- NEW: Closing div for overflow-x-auto -->
                 </div>
             {% endif %}
 
