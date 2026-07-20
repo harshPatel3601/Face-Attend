@@ -31,6 +31,8 @@ SECRET_KEY = 'REDACTED-ROTATED-SECRET-KEY'
 DEBUG = True
 
 ALLOWED_HOSTS = [
+    'faceattends.vercel.app',
+    '.vercel.app',  # Allows all Vercel preview domains
     'face-attend-9fvp.onrender.com',
     'localhost', 
     '127.0.0.1'
