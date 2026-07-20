@@ -1,16 +1,3 @@
-Here is your fully mobile-optimized `logout_confirm.html` page.
-
-Your original code actually already had a great mobile layout for the buttons (`flex-col sm:flex-row-reverse` is the perfect way to stack buttons on a phone!).
-
-I just applied the same visual polish we used on the rest of the site to make it perfectly consistent:
-
-1. **Thumb-Friendly Taps:** Increased the button padding to `py-3.5` on mobile screens so they are very easy to tap without accidentally hitting the wrong one.
-2. **Modern Styling:** Updated the colors, rounded corners (`rounded-2xl`), and shadows (`shadow-xl`) to match the new Face Track dashboard look.
-3. **Active States:** Added `active:scale-95` to the buttons so they physically "press down" slightly when a user taps them on their phone screen.
-
-### Replace your `logout_confirm.html` with this code:
-
-```html
 {% extends "base.html" %}
 
 {% block content %}
@@ -50,5 +37,3 @@ I just applied the same visual polish we used on the rest of the site to make it
     </div>
 </div>
 {% endblock %}
-
-```
