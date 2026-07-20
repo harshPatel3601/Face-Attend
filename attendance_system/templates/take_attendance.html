@@ -7,8 +7,7 @@
 
     <!-- The Video Feed -->
     <div style="margin: 0 auto; width: 640px; max-width: 100%;">
-        <video id="videoElement" autoplay playsinline style="width: 100%; border: 3px solid #333; border-radius: 10px;"></video>
-        <canvas id="canvasElement" style="display:none;"></canvas>
+    <video id="videoElement" autoplay playsinline style="width: 100%; height: 60vh; object-fit: cover; border: 3px solid #333; border-radius: 10px;"></video>        <canvas id="canvasElement" style="display:none;"></canvas>
     </div>
 
     <!-- Status Messages -->
@@ -41,7 +40,7 @@
     let cameraActive = true;  // Flag to completely stop the loop when finished
 
     // 1. Turn on the Webcam
-    navigator.mediaDevices.getUserMedia({ video: true })
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } })
         .then(stream => {
             video.srcObject = stream;
             statusText.innerText = "Analyzing face...";
