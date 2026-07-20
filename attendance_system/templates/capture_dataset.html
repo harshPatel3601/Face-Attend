@@ -23,7 +23,6 @@
         </div>
     </div>
 </div>
-
 <script>
     const video = document.getElementById('videoElement');
     const canvas = document.getElementById('canvasElement');
@@ -34,7 +33,7 @@
 
     const totalSamples = 50;
     let currentCount = 0;
-    let intervalId;
+    let isProcessing = false; // Prevents the "Traffic Jam"
 
     // 1. Fire up the user's web camera
     navigator.mediaDevices.getUserMedia({ video: true })
@@ -43,8 +42,8 @@
             statusText.innerText = "Capturing face samples...";
             statusText.style.color = "green";
             
-            // 2. Start checking for faces every 400ms
-            intervalId = setInterval(captureSampleFrame, 400);
+            // Start the loop. Notice we are NOT using setInterval anymore!
+            setTimeout(captureSampleFrame, 500); 
         })
         .catch(err => {
             console.error("Camera access error:", err);
@@ -53,15 +52,23 @@
         });
 
     function captureSampleFrame() {
-        if (!video.videoWidth || currentCount >= totalSamples) return;
+        // Stop if we are already done, video isn't ready, or we are waiting for the server
+        if (!video.videoWidth || currentCount >= totalSamples || isProcessing) return;
 
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+        isProcessing = true; // Lock the process
+
+        // OPTIMIZATION 1: Shrink the resolution
+        // We force the image width to be small (320px) which drastically reduces file size
+        const targetWidth = 320; 
+        const scale = targetWidth / video.videoWidth;
+        canvas.width = targetWidth;
+        canvas.height = video.videoHeight * scale;
+        
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         
-        const imageData = canvas.toDataURL('image/jpeg', 0.85);
+        // OPTIMIZATION 2: Lower JPEG quality to 0.5 (50%)
+        const imageData = canvas.toDataURL('image/jpeg', 0.5);
 
-        // THIS IS THE FIX: It now sends to the correct URL configured in urls.py
         fetch("{% url 'process_capture_frame' student_id %}", {
             method: 'POST',
             headers: {
@@ -77,29 +84,31 @@
         .then(data => {
             if (data.status === 'success') {
                 currentCount++;
-                
-                // Update UI progress markers
                 progressText.innerText = `Progress: ${currentCount} / ${totalSamples}`;
                 statusText.innerText = data.message;
                 statusText.style.color = "green";
                 progressBar.style.width = `${(currentCount / totalSamples) * 100}%`;
 
-                // If we reached our goal, clean up and redirect
                 if (currentCount >= totalSamples) {
-                    clearInterval(intervalId);
                     stopCamera();
                     statusText.innerText = "Done! Training AI model now...";
-                    
-                    setTimeout(() => {
-                        window.location.href = "{% url 'train_model' %}";
-                    }, 1500);
+                    setTimeout(() => { window.location.href = "{% url 'train_model' %}"; }, 1500);
+                    return; // Stop the loop completely
                 }
             } else if (data.status === 'analyzing') {
                 statusText.innerText = data.message;
                 statusText.style.color = "orange";
             }
         })
-        .catch(error => console.error('Upload Error:', error));
+        .catch(error => console.error('Upload Error:', error))
+        .finally(() => {
+            // OPTIMIZATION 3: Unlock the process and call the function again ONLY after the server replied
+            isProcessing = false;
+            if (currentCount < totalSamples) {
+                // Wait just 100ms before taking the next picture to give the browser a breather
+                setTimeout(captureSampleFrame, 100); 
+            }
+        });
     }
 
     function stopCamera() {

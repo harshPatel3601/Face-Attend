@@ -1,4 +1,4 @@
-{% extends 'base.html' %} <!-- Assuming you have a base.html, otherwise remove this line -->
+{% extends 'base.html' %}
 
 {% block content %}
 <div style="text-align: center; margin-top: 20px;">
@@ -36,8 +36,9 @@
     const recognizedList = document.getElementById('recognizedList');
     const stopButton = document.getElementById('stopButton');
 
-    let intervalId;
     let recognizedStudents = new Set(); // Keep track of who we already recognized
+    let isProcessing = false; // Prevents the "Traffic Jam"
+    let cameraActive = true;  // Flag to completely stop the loop when finished
 
     // 1. Turn on the Webcam
     navigator.mediaDevices.getUserMedia({ video: true })
@@ -46,8 +47,8 @@
             statusText.innerText = "Analyzing face...";
             statusText.style.color = "orange";
             
-            // 2. Take a snapshot every 1.5 seconds
-            intervalId = setInterval(captureAndSendFrame, 1500);
+            // Start the optimized loop
+            setTimeout(captureAndSendFrame, 500);
         })
         .catch(err => {
             console.error("Webcam error:", err);
@@ -55,23 +56,30 @@
             statusText.style.color = "red";
         });
 
-    // 3. Function to capture the frame and send to Django
+    // 2. Function to capture the frame and send to Django
     function captureAndSendFrame() {
-        if (!video.videoWidth) return; // Video not loaded yet
+        // Stop if the professor clicked stop, video isn't ready, or we are waiting for the server
+        if (!cameraActive || !video.videoWidth || isProcessing) return;
 
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+        isProcessing = true; // Lock the process
+
+        // OPTIMIZATION 1: Shrink the resolution
+        const targetWidth = 320; 
+        const scale = targetWidth / video.videoWidth;
+        canvas.width = targetWidth;
+        canvas.height = video.videoHeight * scale;
+        
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         
-        // Convert to Base64 (compressing slightly to save bandwidth)
-        const imageData = canvas.toDataURL('image/jpeg', 0.8); 
+        // OPTIMIZATION 2: Lower JPEG quality to 50%
+        const imageData = canvas.toDataURL('image/jpeg', 0.5); 
 
-        // Send POST request to our new view
+        // Send POST request
         fetch("{% url 'process_attendance_frame' %}", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRFToken': '{{ csrf_token }}' // Important for Django security
+                'X-CSRFToken': '{{ csrf_token }}' 
             },
             body: JSON.stringify({ image: imageData })
         })
@@ -92,12 +100,21 @@
                 statusText.style.color = "orange";
             }
         })
-        .catch(error => console.error('Error:', error));
+        .catch(error => console.error('Error:', error))
+        .finally(() => {
+            // OPTIMIZATION 3: Unlock the process and wait for the next frame
+            isProcessing = false;
+            if (cameraActive) {
+                // Wait half a second before scanning again. 
+                // This gives the browser a breather and prevents lag!
+                setTimeout(captureAndSendFrame, 500);
+            }
+        });
     }
 
-    // 4. Stop the camera hardware when leaving the page
+    // 3. Stop the camera hardware when leaving the page
     stopButton.addEventListener('click', () => {
-        clearInterval(intervalId);
+        cameraActive = false; // Kill the capture loop
         const stream = video.srcObject;
         if (stream) {
             const tracks = stream.getTracks();
