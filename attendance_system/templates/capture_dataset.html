@@ -1,108 +1,51 @@
-{% extends 'base.html' %} <!-- Assuming you have a base.html, otherwise remove this line -->
-
-{% block content %}
-<div style="text-align: center; margin-top: 20px;">
-    <h2>AI Face Attendance</h2>
-    <p>Please look directly at the camera.</p>
-
-    <!-- The Video Feed -->
-    <div style="margin: 0 auto; width: 640px; max-width: 100%;">
-        <video id="videoElement" autoplay playsinline style="width: 100%; border: 3px solid #333; border-radius: 10px;"></video>
-        <canvas id="canvasElement" style="display:none;"></canvas>
-    </div>
-
-    <!-- Status Messages -->
-    <div style="margin-top: 20px;">
-        <h4 id="statusText" style="color: blue;">Starting camera...</h4>
-        
-        <!-- List of recognized students -->
-        <ul id="recognizedList" style="list-style-type: none; padding: 0; color: green; font-weight: bold; font-size: 1.2em;">
-        </ul>
-    </div>
-
-    <!-- Stop Button -->
-    <div style="margin-top: 30px;">
-        <a href="{% url 'finish_attendance' %}" id="stopButton" style="padding: 10px 20px; background-color: red; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;">
-            Stop & Finish Attendance
-        </a>
-    </div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <!-- your_template.html -->
+<div>
+    <video id="videoElement" autoplay></video>
+    <canvas id="canvasElement" style="display:none;"></canvas>
+    <p id="statusText">Waiting for face...</p>
 </div>
 
 <script>
     const video = document.getElementById('videoElement');
     const canvas = document.getElementById('canvasElement');
     const context = canvas.getContext('2d');
-    const statusText = document.getElementById('statusText');
-    const recognizedList = document.getElementById('recognizedList');
-    const stopButton = document.getElementById('stopButton');
 
-    let intervalId;
-    let recognizedStudents = new Set(); // Keep track of who we already recognized
-
-    // 1. Turn on the Webcam
+    // Turn on the user's webcam in the browser
     navigator.mediaDevices.getUserMedia({ video: true })
-        .then(stream => {
-            video.srcObject = stream;
-            statusText.innerText = "Analyzing face...";
-            statusText.style.color = "orange";
-            
-            // 2. Take a snapshot every 1.5 seconds
-            intervalId = setInterval(captureAndSendFrame, 1500);
-        })
-        .catch(err => {
-            console.error("Webcam error:", err);
-            statusText.innerText = "Error accessing webcam. Please allow permissions in your browser.";
-            statusText.style.color = "red";
-        });
+        .then(stream => { video.srcObject = stream; })
+        .catch(err => { console.error("Webcam error:", err); });
 
-    // 3. Function to capture the frame and send to Django
-    function captureAndSendFrame() {
-        if (!video.videoWidth) return; // Video not loaded yet
-
+    // Take a picture every 2 seconds and send to Django
+    setInterval(() => {
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         
-        // Convert to Base64 (compressing slightly to save bandwidth)
-        const imageData = canvas.toDataURL('image/jpeg', 0.8); 
+        // Convert image to Base64
+        const imageData = canvas.toDataURL('image/jpeg');
 
-        // Send POST request to our new view
-        fetch("{% url 'process_attendance_frame' %}", {
+        // Send to your Django backend
+        fetch('/process-frame/', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRFToken': '{{ csrf_token }}' // Important for Django security
+                'X-CSRFToken': '{{ csrf_token }}' // Needed for Django POST
             },
             body: JSON.stringify({ image: imageData })
         })
         .then(response => response.json())
         .then(data => {
-            if (data.status === 'success') {
-                // If recognized, add to the UI list
-                if (!recognizedStudents.has(data.message)) {
-                    recognizedStudents.add(data.message);
-                    const li = document.createElement('li');
-                    li.innerText = "✅ " + data.message;
-                    recognizedList.appendChild(li);
-                }
-                statusText.innerText = "Looking for next student...";
-                statusText.style.color = "green";
-            } else if (data.status === 'analyzing') {
-                statusText.innerText = data.message;
-                statusText.style.color = "orange";
-            }
-        })
-        .catch(error => console.error('Error:', error));
-    }
-
-    // 4. Stop the camera hardware when leaving the page
-    stopButton.addEventListener('click', () => {
-        clearInterval(intervalId);
-        const stream = video.srcObject;
-        if (stream) {
-            const tracks = stream.getTracks();
-            tracks.forEach(track => track.stop());
-        }
-    });
+            document.getElementById('statusText').innerText = data.message;
+        });
+    }, 2000); 
 </script>
-{% endblock %}
+</body>
+</html>
