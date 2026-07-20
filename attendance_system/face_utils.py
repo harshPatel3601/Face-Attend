@@ -24,8 +24,7 @@ def process_single_capture_frame(img, student_id, count):
     Returns True if a face was captured and uploaded, False otherwise.
     """
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    faces = face_detector.detectMultiScale(gray, 1.3, 5)
-
+    faces = face_detector.detectMultiScale(gray, scaleFactor=1.5, minNeighbors=4, minSize=(80, 80))
     if len(faces) == 0:
         return False
 
@@ -146,8 +145,7 @@ def process_single_recognition_frame(img):
         return None
 
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    faces = face_detector.detectMultiScale(gray, 1.3, 5)
-
+    faces = face_detector.detectMultiScale(gray, scaleFactor=1.5, minNeighbors=4, minSize=(80, 80))
     for (x, y, w, h) in faces:
         face_img = cv2.resize(gray[y:y+h, x:x+w], (200, 200))
         student_id, confidence = recognizer.predict(face_img)

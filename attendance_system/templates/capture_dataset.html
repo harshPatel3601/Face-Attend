@@ -59,7 +59,7 @@
 
         // OPTIMIZATION 1: Shrink the resolution
         // We force the image width to be small (320px) which drastically reduces file size
-        const targetWidth = 320; 
+        const targetWidth = 240; 
         const scale = targetWidth / video.videoWidth;
         canvas.width = targetWidth;
         canvas.height = video.videoHeight * scale;
@@ -67,7 +67,7 @@
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         
         // OPTIMIZATION 2: Lower JPEG quality to 0.5 (50%)
-        const imageData = canvas.toDataURL('image/jpeg', 0.5);
+        const imageData = canvas.toDataURL('image/jpeg', 0.3);
 
         fetch("{% url 'process_capture_frame' student_id %}", {
             method: 'POST',

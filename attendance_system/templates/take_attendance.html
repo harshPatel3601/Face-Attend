@@ -64,7 +64,7 @@
         isProcessing = true; // Lock the process
 
         // OPTIMIZATION 1: Shrink the resolution
-        const targetWidth = 320; 
+        const targetWidth = 240; 
         const scale = targetWidth / video.videoWidth;
         canvas.width = targetWidth;
         canvas.height = video.videoHeight * scale;
@@ -72,7 +72,7 @@
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         
         // OPTIMIZATION 2: Lower JPEG quality to 50%
-        const imageData = canvas.toDataURL('image/jpeg', 0.5); 
+        const imageData = canvas.toDataURL('image/jpeg', 0.3); 
 
         // Send POST request
         fetch("{% url 'process_attendance_frame' %}", {
