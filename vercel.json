@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["bom1"],
+  "regions": ["sin1"],
   "functions": {
     "practice03/wsgi.py": {
       "maxDuration": 60,

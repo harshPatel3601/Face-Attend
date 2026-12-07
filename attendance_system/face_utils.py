@@ -265,20 +265,31 @@ def train_model() -> tuple[bool, str]:
 # =========================
 # RECOGNITION (Web-Based)
 # =========================
-def _fetch_cloud_model_meta() -> tuple[str | None, str | None, bool]:
+def _fetch_cloud_model_meta() -> tuple[str | None, str | None, bool, str | None]:
     """
-    Return (secure_url, version_tag, is_gzipped) for the latest trained model
-    in Cloudinary, checking compressed trainer.yml.gz first then legacy trainer.
+    Return (download_url, version_tag, is_gzipped, public_id) for the latest trained
+    model in Cloudinary, using authenticated private_download_url so raw delivery
+    works even when public raw delivery is restricted on Cloudinary free accounts.
     """
-    _, api, _ = _ensure_cloudinary()
-    for public_id, is_gz in ((MODEL_PUBLIC_ID_GZ, True), (MODEL_PUBLIC_ID_LEGACY, False)):
+    cloudinary, api, _ = _ensure_cloudinary()
+    for public_id, is_gz in (
+        (MODEL_PUBLIC_ID_GZ, True),
+        ('trainer/trainer.yml', False),
+        (MODEL_PUBLIC_ID_LEGACY, False),
+    ):
         try:
             res = api.resource(public_id, resource_type='raw')
             version_tag = str(res.get('version') or res.get('etag') or '')
-            return res.get('secure_url'), version_tag, is_gz
+            download_url = cloudinary.utils.private_download_url(
+                public_id,
+                '',
+                resource_type='raw',
+                type='upload',
+            )
+            return download_url, version_tag, is_gz, public_id
         except Exception:
             continue
-    return None, None, False
+    return None, None, False, None
 
 
 def get_trained_recognizer():
@@ -297,7 +308,7 @@ def get_trained_recognizer():
     if _recognizer_cache is not None and (now - _last_version_check) < VERSION_CHECK_TTL_SECONDS:
         return _recognizer_cache
 
-    url, version_tag, is_gz = _fetch_cloud_model_meta()
+    url, version_tag, is_gz, _ = _fetch_cloud_model_meta()
     _last_version_check = now
     if not url:
         return _recognizer_cache
@@ -309,7 +320,8 @@ def get_trained_recognizer():
     local_path = tmp_gz if is_gz else tmp_yml
 
     try:
-        urllib.request.urlretrieve(url, local_path)
+        with urllib.request.urlopen(url, timeout=15) as resp, open(local_path, 'wb') as out:
+            shutil.copyfileobj(resp, out)
         recognizer = cv2.face.LBPHFaceRecognizer_create()
         recognizer.read(local_path)
         _recognizer_cache = recognizer

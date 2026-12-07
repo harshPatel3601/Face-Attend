@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 import sys
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import cv2
 import numpy as np
@@ -19,7 +19,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from .face_utils import _get_model_paths
+from .face_utils import _fetch_cloud_model_meta, _get_model_paths
 from .models import Attendance, Subject, UserProfile
 from .security import SecurityHeadersMiddleware
 
@@ -410,3 +410,28 @@ class AttendanceSystemTests(TestCase):
         rec_resp = self.client.get(reverse('attendance_records'))
         self.assertEqual(rec_resp.status_code, 200)
         self.assertContains(rec_resp, 'Total Logs:')
+
+    @patch('attendance_system.face_utils._ensure_cloudinary')
+    def test_fetch_cloud_model_meta_uses_private_download_url(self, mock_ensure):
+        mock_cloudinary = MagicMock()
+        mock_cloudinary.utils.private_download_url.return_value = (
+            'https://api.cloudinary.com/v1_1/demo/raw/download?sig=1'
+        )
+        mock_api = mock_cloudinary.api
+        mock_api.resource.return_value = {
+            'version': 12345,
+            'secure_url': 'https://res.cloudinary.com/blocked',
+        }
+        mock_ensure.return_value = (mock_cloudinary, mock_api, None)
+
+        url, version_tag, is_gz, public_id = _fetch_cloud_model_meta()
+        self.assertEqual(url, 'https://api.cloudinary.com/v1_1/demo/raw/download?sig=1')
+        self.assertEqual(version_tag, '12345')
+        self.assertTrue(is_gz)
+        self.assertEqual(public_id, 'trainer/trainer.yml.gz')
+        mock_cloudinary.utils.private_download_url.assert_called_once_with(
+            'trainer/trainer.yml.gz',
+            '',
+            resource_type='raw',
+            type='upload',
+        )
