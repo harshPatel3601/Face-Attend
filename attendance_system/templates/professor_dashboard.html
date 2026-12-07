@@ -1,26 +1,42 @@
 {% extends 'base.html' %}
 {% block content %}
 <div class="space-y-8">
-    <h2 class="text-2xl font-bold text-purple-700">Professor Dashboard Overview</h2>
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <h2 class="text-2xl font-bold text-purple-700">Professor Dashboard Overview</h2>
+        {% if my_subjects.count > 1 %}
+        <form method="GET" class="flex items-center gap-2">
+            <label for="subjectSelect" class="text-xs font-bold text-gray-500 uppercase">Subject:</label>
+            <select id="subjectSelect" name="subject_id" onchange="this.form.submit()" class="px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700">
+                {% for subj in my_subjects %}
+                <option value="{{ subj.id }}" {% if subj.id == selected_subject.id %}selected{% endif %}>{{ subj.name }}</option>
+                {% endfor %}
+            </select>
+        </form>
+        {% elif selected_subject %}
+        <span class="inline-block bg-purple-100 text-purple-700 px-4 py-1.5 rounded-full text-xs font-bold">
+            Subject: {{ selected_subject.name }}
+        </span>
+        {% endif %}
+    </div>
 
-    <!-- FIXED: Made this top section flex-col on mobile, flex-row on desktop -->
     <div class="bg-white p-6 rounded-2xl shadow-sm border border-purple-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 md:gap-0">
         <div>
             <h3 class="text-lg font-bold text-gray-800">AI Face Recognition System</h3>
             <p class="text-sm text-gray-500">Launch the camera to mark attendance or retrain the model after capturing new students.</p>
         </div>
-        <!-- FIXED: Buttons now stack and stretch to full width on phones -->
         <div class="flex flex-col sm:flex-row w-full md:w-auto gap-3 sm:gap-4">
-            <a href="{% url 'start_camera' %}" class="w-full sm:w-auto justify-center bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-xl font-bold flex items-center shadow-md transition-transform hover:scale-105">
-                <span class="mr-2">📸</span> Launch AI Camera
+            <a href="{% url 'start_camera' %}?subject_id={{ selected_subject.id }}" class="w-full sm:w-auto justify-center bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-xl font-bold flex items-center shadow-md transition-transform hover:scale-105">
+                Launch AI Camera
             </a>
-            <a href="{% url 'train_model' %}" class="w-full sm:w-auto justify-center text-center border-2 border-purple-600 text-purple-600 px-6 py-3 rounded-xl font-bold hover:bg-purple-50 transition-colors">
-                🔄 Retrain AI
-            </a>
+            <form method="POST" action="{% url 'train_model' %}" id="retrainForm" class="w-full sm:w-auto">
+                {% csrf_token %}
+                <button type="submit" id="retrainBtn" class="w-full sm:w-auto justify-center text-center border-2 border-purple-600 text-purple-600 px-6 py-3 rounded-xl font-bold hover:bg-purple-50 transition-colors">
+                    Retrain AI
+                </button>
+            </form>
         </div>
     </div>
 
-    <!-- Stats Grid (Already mobile responsive) -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
             <p class="text-gray-500 font-medium text-sm uppercase tracking-wider">Total Students</p>
@@ -36,15 +52,20 @@
         </div>
     </div>
 
-    <!-- Main Content Split -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        
-        <!-- Table Section -->
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            <h3 class="text-lg font-bold mb-6 text-gray-800">Student Management</h3>
-            <!-- FIXED: Table wrapper for mobile scrolling -->
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+                <h3 class="text-lg font-bold text-gray-800">Student Management</h3>
+                <form method="GET" class="flex items-center gap-2">
+                    <input type="hidden" name="subject_id" value="{{ selected_subject.id }}">
+                    <input type="text" name="q" value="{{ search_query }}" placeholder="Search name or roll no..."
+                        class="px-3 py-2 rounded-xl border border-gray-200 text-sm w-full sm:w-52">
+                    <button type="submit" class="px-3 py-2 rounded-xl bg-purple-600 text-white text-xs font-bold hover:bg-purple-700">
+                        Search
+                    </button>
+                </form>
+            </div>
             <div class="overflow-x-auto">
-                <!-- FIXED: Added min-w-[500px] to force horizontal scrolling on phones -->
                 <table class="w-full text-left min-w-[500px] md:min-w-full">
                     <thead class="text-gray-400 uppercase text-xs border-b">
                         <tr>
@@ -66,22 +87,48 @@
                             <td class="py-4 text-gray-500 text-sm">{{ student.roll_no }}</td>
                             <td class="py-4 text-center">
                                 <a href="{% url 'capture_face_samples' student.user.id %}" class="bg-blue-50 text-blue-600 border border-blue-200 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-blue-600 hover:text-white transition">
-                                    📸 Capture
+                                    Capture
                                 </a>
                             </td>
-                            <td class="py-4 text-center space-x-1">
-                                <!-- Tweaked padding for easier tapping -->
-                                <a href="{% url 'update_attendance' student.user.id 'Present' %}" class="inline-block bg-green-100 text-green-600 px-3 py-1.5 rounded-lg text-xs font-black hover:bg-green-600 hover:text-white transition">P</a>
-                                <a href="{% url 'update_attendance' student.user.id 'Absent' %}" class="inline-block bg-red-100 text-red-600 px-3 py-1.5 rounded-lg text-xs font-black hover:bg-red-600 hover:text-white transition">A</a>
+                            <td class="py-4 text-center">
+                                <div class="inline-flex items-center gap-1">
+                                    <form method="POST" action="{% url 'update_attendance' student.user.id 'Present' %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="subject_id" value="{{ selected_subject.id }}">
+                                        <button type="submit" class="bg-green-100 text-green-600 px-3 py-1.5 rounded-lg text-xs font-black hover:bg-green-600 hover:text-white transition">P</button>
+                                    </form>
+                                    <form method="POST" action="{% url 'update_attendance' student.user.id 'Absent' %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="subject_id" value="{{ selected_subject.id }}">
+                                        <button type="submit" class="bg-red-100 text-red-600 px-3 py-1.5 rounded-lg text-xs font-black hover:bg-red-600 hover:text-white transition">A</button>
+                                    </form>
+                                </div>
                             </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="py-8 text-center text-gray-400 italic">No students found.</td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
+
+            {% if students.has_other_pages %}
+            <div class="flex items-center justify-between mt-6 pt-4 border-t border-gray-100 text-xs">
+                <span class="text-gray-500">Page {{ students.number }} of {{ students.paginator.num_pages }}</span>
+                <div class="flex items-center gap-2">
+                    {% if students.has_previous %}
+                    <a href="?subject_id={{ selected_subject.id }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}&page={{ students.previous_page_number }}" class="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 font-bold hover:bg-gray-200">Prev</a>
+                    {% endif %}
+                    {% if students.has_next %}
+                    <a href="?subject_id={{ selected_subject.id }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}&page={{ students.next_page_number }}" class="px-3 py-1.5 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700">Next</a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
         </div>
 
-        <!-- Today's Log Section -->
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
             <form method="POST" action="{% url 'submit_attendance' %}">
                 {% csrf_token %}
@@ -93,11 +140,11 @@
                     </button>
                     {% endif %}
                 </div>
-                
+
                 <div class="space-y-4">
                     {% for log in recent_logs %}
                     <input type="hidden" name="log_ids" value="{{ log.id }}">
-                    
+
                     <div class="flex items-center justify-between p-4 rounded-xl bg-gray-50 border border-gray-100">
                         <div class="flex items-center space-x-3">
                             <div class="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center text-purple-600 font-bold text-xs border border-purple-200 shrink-0">
@@ -105,11 +152,11 @@
                             </div>
                             <div class="overflow-hidden">
                                 <p class="font-bold text-sm text-gray-800 truncate">{{ log.student.get_full_name|default:log.student.username }}</p>
-                                <p class="text-xs text-purple-500 font-medium truncate">{{ log.subject.name }}</p>
+                                <p class="text-xs text-purple-500 font-medium truncate">{{ log.subject.name|default:"General" }}</p>
                             </div>
                         </div>
                         <div class="text-right shrink-0">
-                            <p class="text-xs font-mono text-gray-400 mb-1">{{ log.time|time:"H:i A" }}</p>
+                            <p class="text-xs font-mono text-gray-400 mb-1">{{ log.time|time:"h:i A" }}</p>
                             <span class="px-3 py-1 rounded-full text-[10px] font-black uppercase shadow-sm {% if log.status == 'Present' %}bg-green-500 text-white{% else %}bg-red-500 text-white{% endif %}">
                                 {{ log.status }}
                             </span>
@@ -125,4 +172,16 @@
         </div>
     </div>
 </div>
+
+<script>
+    const retrainForm = document.getElementById('retrainForm');
+    const retrainBtn = document.getElementById('retrainBtn');
+    if (retrainForm && retrainBtn) {
+        retrainForm.addEventListener('submit', () => {
+            retrainBtn.disabled = true;
+            retrainBtn.innerText = 'Training...';
+            retrainBtn.classList.add('opacity-60', 'cursor-not-allowed');
+        });
+    }
+</script>
 {% endblock %}

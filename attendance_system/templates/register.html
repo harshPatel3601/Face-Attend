@@ -1,4 +1,3 @@
-
 {% extends 'base.html' %}
 {% block content %}
 <div class="max-w-2xl mx-auto my-6 sm:my-10 bg-white p-6 sm:p-10 rounded-3xl shadow-xl border border-gray-100 transition-all">
@@ -22,7 +21,6 @@
     <form method="POST" class="space-y-5">
         {% csrf_token %}
 
-        <!-- FIXED: Stacks on mobile, side-by-side on sm+ screens -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
                 <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Username</label>
@@ -52,7 +50,6 @@
 
         <hr class="my-6 border-gray-100">
 
-        <!-- FIXED: User Type and Dept stack on phones, but take up 1/3 and 2/3 space on tablets/desktops -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
             <div>
                 <label class="block text-xs font-bold text-purple-600 uppercase tracking-wider mb-2">I am a...</label>
@@ -64,12 +61,22 @@
             </div>
         </div>
 
-        <div id="subject-section" class="pt-2">
-            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
-                Subject <span class="text-gray-400 lowercase font-normal">(Professors only)</span>
-            </label>
-            <div class="form-input-wrapper">{{ form.subject_name }}</div>
+        {% if professor_registration_enabled %}
+        <div id="subject-section" class="pt-2 space-y-4">
+            <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
+                    Subject <span class="text-gray-400 lowercase font-normal">(Professors only)</span>
+                </label>
+                <div class="form-input-wrapper">{{ form.subject_name }}</div>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
+                    Professor Access Code <span class="text-gray-400 lowercase font-normal">(Required)</span>
+                </label>
+                <div class="form-input-wrapper">{{ form.professor_code }}</div>
+            </div>
         </div>
+        {% endif %}
 
         <div id="roll-no-section" class="pt-2">
             <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
@@ -77,11 +84,10 @@
             </label>
             <div class="form-input-wrapper">{{ form.roll_no }}</div>
             <p class="text-[11px] text-gray-400 mt-2 italic bg-gray-50 p-2 rounded-lg border border-gray-100">
-                ℹ️ This ID will be used for your Face Recognition dataset folder.
+                Your unique Roll Number identifies you on dashboards and attendance rosters.
             </p>
         </div>
 
-        <!-- FIXED: Touch-friendly button padding and active state scaling -->
         <button type="submit"
             class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 sm:py-4 rounded-xl transition-all active:scale-95 shadow-lg shadow-purple-200 mt-8">
             Register Account
@@ -95,17 +101,16 @@
 </div>
 
 <style>
-    /* Styling the Django-generated inputs for better mobile touch targets */
     input,
     select {
         width: 100%;
-        padding: 0.75rem 1rem; /* Increased padding for thumbs */
+        padding: 0.75rem 1rem;
         border: 1px solid #e2e8f0;
-        border-radius: 0.75rem; /* xl border radius to match UI */
+        border-radius: 0.75rem;
         outline: none;
         transition: all 0.2s;
-        background-color: #f8fafc; /* Slate-50 background */
-        font-size: 0.875rem; /* sm text */
+        background-color: #f8fafc;
+        font-size: 0.875rem;
     }
 
     input:focus,
@@ -122,17 +127,16 @@
     const subjectSection = document.getElementById('subject-section');
 
     function toggleFields() {
-        if (typeSelect.value === 'Professor') {
-            rollSection.style.display = 'none';
-            subjectSection.style.display = 'block';
+        if (typeSelect && typeSelect.value === 'Professor') {
+            if (rollSection) rollSection.style.display = 'none';
+            if (subjectSection) subjectSection.style.display = 'block';
         } else {
-            rollSection.style.display = 'block';
-            subjectSection.style.display = 'none';
+            if (rollSection) rollSection.style.display = 'block';
+            if (subjectSection) subjectSection.style.display = 'none';
         }
     }
 
     typeSelect.addEventListener('change', toggleFields);
-    window.onload = toggleFields;
+    toggleFields();
 </script>
 {% endblock %}
-

@@ -1,38 +1,42 @@
 {% extends 'base.html' %}
 
 {% block content %}
-<div style="text-align: center; margin-top: 20px;">
-    <h2>AI Face Attendance</h2>
-    <p>Please look directly at the camera.</p>
-
-    <!-- The Video Feed -->
-    <!-- Beautiful, modern mobile video container -->
-<div class="w-full max-w-2xl mx-auto rounded-2xl overflow-hidden shadow-lg border-4 border-purple-100 bg-black relative">
-    <video id="videoElement" autoplay playsinline class="w-full h-[50vh] md:h-[60vh] object-cover"></video>
-    <canvas id="canvasElement" style="display:none;"></canvas>
-    
-    <!-- Optional: A nice recording indicator in the corner -->
-    <div class="absolute top-4 right-4 flex items-center gap-2 bg-black/50 text-white px-3 py-1 rounded-full text-xs font-medium backdrop-blur-sm">
-        <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
-        Live
-    </div>
-</div>
-
-    <!-- Status Messages -->
-    <div style="margin-top: 20px;">
-        <h4 id="statusText" style="color: blue;">Starting camera...</h4>
-        
-        <!-- List of recognized students -->
-        <ul id="recognizedList" style="list-style-type: none; padding: 0; color: green; font-weight: bold; font-size: 1.2em;">
-        </ul>
+<div class="max-w-3xl mx-auto text-center space-y-6 mt-4">
+    <div>
+        <h2 class="text-2xl font-bold text-slate-800">AI Face Attendance</h2>
+        <p class="text-slate-600 mt-1">
+            Subject: <strong>{{ selected_subject.name }}</strong> — Please look directly at the camera.
+        </p>
     </div>
 
-    <!-- Stop Button -->
-    <div style="margin-top: 30px;">
-        <a href="{% url 'finish_attendance' %}" id="stopButton" style="padding: 10px 20px; background-color: red; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;">
+    <div class="flex flex-wrap justify-center gap-3">
+        <button id="switchCamBtn" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 shadow-sm">
+            Switch Camera (Front / Back)
+        </button>
+    </div>
+
+    <div class="w-full max-w-2xl mx-auto rounded-2xl overflow-hidden shadow-lg border-4 border-purple-100 bg-black relative">
+        <video id="videoElement" autoplay playsinline class="w-full h-[50vh] md:h-[60vh] object-cover"></video>
+        <canvas id="canvasElement" style="display:none;"></canvas>
+
+        <div class="absolute top-4 right-4 flex items-center gap-2 bg-black/50 text-white px-3 py-1 rounded-full text-xs font-medium backdrop-blur-sm">
+            <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+            Live
+        </div>
+    </div>
+
+    <div class="space-y-3">
+        <h4 id="statusText" class="text-base font-semibold text-blue-600">Starting camera...</h4>
+        <ul id="recognizedList" class="space-y-1 text-green-700 font-bold text-lg"></ul>
+    </div>
+
+    <form id="finishForm" method="POST" action="{% url 'finish_attendance' %}" class="pt-2">
+        {% csrf_token %}
+        <input type="hidden" name="subject_id" value="{{ selected_subject.id }}">
+        <button type="submit" id="stopButton" class="px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold shadow-md transition">
             Stop & Finish Attendance
-        </a>
-    </div>
+        </button>
+    </form>
 </div>
 
 <script>
@@ -41,92 +45,128 @@
     const context = canvas.getContext('2d');
     const statusText = document.getElementById('statusText');
     const recognizedList = document.getElementById('recognizedList');
+    const finishForm = document.getElementById('finishForm');
     const stopButton = document.getElementById('stopButton');
+    const switchCamBtn = document.getElementById('switchCamBtn');
 
-    let recognizedStudents = new Set(); // Keep track of who we already recognized
-    let isProcessing = false; // Prevents the "Traffic Jam"
-    let cameraActive = true;  // Flag to completely stop the loop when finished
+    const subjectId = {{ selected_subject.id }};
+    const recognizedStudentIds = new Set();
+    let isProcessing = false;
+    let cameraActive = true;
+    let facingMode = 'user';
+    let scanTimer = null;
 
-    // 1. Turn on the Webcam
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } })
-        .then(stream => {
-            video.srcObject = stream;
-            statusText.innerText = "Analyzing face...";
-            statusText.style.color = "orange";
-            
-            // Start the optimized loop
-            setTimeout(captureAndSendFrame, 500);
-        })
-        .catch(err => {
-            console.error("Webcam error:", err);
-            statusText.innerText = "Error accessing webcam. Please allow permissions in your browser.";
-            statusText.style.color = "red";
-        });
+    function stopCameraStream() {
+        if (scanTimer) {
+            clearTimeout(scanTimer);
+            scanTimer = null;
+        }
+        const stream = video.srcObject;
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            video.srcObject = null;
+        }
+    }
 
-    // 2. Function to capture the frame and send to Django
+    function startCamera() {
+        stopCameraStream();
+        statusText.innerText = 'Starting camera...';
+        statusText.style.color = '#2563eb';
+
+        navigator.mediaDevices.getUserMedia({ video: { facingMode } })
+            .then(stream => {
+                video.srcObject = stream;
+                statusText.innerText = 'Analyzing face...';
+                statusText.style.color = '#d97706';
+                scanTimer = setTimeout(captureAndSendFrame, 500);
+            })
+            .catch(err => {
+                console.error('Webcam error:', err);
+                statusText.innerText = 'Error accessing webcam. Please allow camera permissions.';
+                statusText.style.color = '#dc2626';
+            });
+    }
+
+    switchCamBtn.addEventListener('click', () => {
+        facingMode = facingMode === 'user' ? 'environment' : 'user';
+        startCamera();
+    });
+
     function captureAndSendFrame() {
-        // Stop if the professor clicked stop, video isn't ready, or we are waiting for the server
-        if (!cameraActive || !video.videoWidth || isProcessing) return;
+        if (!cameraActive) return;
+        if (!video.videoWidth || isProcessing) {
+            scanTimer = setTimeout(captureAndSendFrame, 300);
+            return;
+        }
 
-        isProcessing = true; // Lock the process
+        isProcessing = true;
 
-        // OPTIMIZATION 1: Shrink the resolution
-        const targetWidth = 240; 
+        const targetWidth = 320;
         const scale = targetWidth / video.videoWidth;
         canvas.width = targetWidth;
-        canvas.height = video.videoHeight * scale;
-        
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        
-        // OPTIMIZATION 2: Lower JPEG quality to 50%
-        const imageData = canvas.toDataURL('image/jpeg', 0.3); 
+        canvas.height = Math.round(video.videoHeight * scale);
 
-        // Send POST request
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imageData = canvas.toDataURL('image/jpeg', 0.6);
+
         fetch("{% url 'process_attendance_frame' %}", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRFToken': '{{ csrf_token }}' 
+                'X-CSRFToken': '{{ csrf_token }}'
             },
-            body: JSON.stringify({ image: imageData })
+            body: JSON.stringify({
+                image: imageData,
+                subject_id: subjectId
+            })
         })
         .then(response => response.json())
         .then(data => {
             if (data.status === 'success') {
-                // If recognized, add to the UI list
-                if (!recognizedStudents.has(data.message)) {
-                    recognizedStudents.add(data.message);
-                    const li = document.createElement('li');
-                    li.innerText = "✅ " + data.message;
-                    recognizedList.appendChild(li);
-                }
-                statusText.innerText = "Looking for next student...";
-                statusText.style.color = "green";
+                const people = Array.isArray(data.recognized) ? data.recognized : [];
+                people.forEach(person => {
+                    if (!recognizedStudentIds.has(person.id)) {
+                        recognizedStudentIds.add(person.id);
+                        const li = document.createElement('li');
+                        li.innerText = `Recognized: ${person.name}`;
+                        recognizedList.appendChild(li);
+                    }
+                });
+                statusText.innerText = 'Looking for next student...';
+                statusText.style.color = '#16a34a';
             } else if (data.status === 'analyzing') {
                 statusText.innerText = data.message;
-                statusText.style.color = "orange";
+                statusText.style.color = '#d97706';
+            } else {
+                statusText.innerText = data.message || 'Recognition error.';
+                statusText.style.color = '#dc2626';
             }
         })
-        .catch(error => console.error('Error:', error))
+        .catch(error => {
+            console.error('Error:', error);
+            statusText.innerText = 'Network error during scan. Retrying...';
+            statusText.style.color = '#dc2626';
+        })
         .finally(() => {
-            // OPTIMIZATION 3: Unlock the process and wait for the next frame
             isProcessing = false;
             if (cameraActive) {
-                // Wait half a second before scanning again. 
-                // This gives the browser a breather and prevents lag!
-                setTimeout(captureAndSendFrame, 500);
+                scanTimer = setTimeout(captureAndSendFrame, 500);
             }
         });
     }
 
-    // 3. Stop the camera hardware when leaving the page
-    stopButton.addEventListener('click', () => {
-        cameraActive = false; // Kill the capture loop
-        const stream = video.srcObject;
-        if (stream) {
-            const tracks = stream.getTracks();
-            tracks.forEach(track => track.stop());
+    finishForm.addEventListener('submit', event => {
+        cameraActive = false;
+        stopCameraStream();
+        stopButton.disabled = true;
+        stopButton.innerText = 'Finalizing...';
+
+        if (isProcessing) {
+            event.preventDefault();
+            setTimeout(() => finishForm.submit(), 350);
         }
     });
+
+    startCamera();
 </script>
 {% endblock %}

@@ -40,7 +40,11 @@
                 <p class="text-slate-500 mt-2 text-sm md:text-base">Please enter your details to stay connected.</p>
             </div>
 
-            {% if form.errors %}
+            {% if rate_limit_error %}
+            <div class="mb-4 px-4 py-3 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-sm font-medium">
+                {{ rate_limit_error }}
+            </div>
+            {% elif form.errors %}
             <div class="mb-4 px-4 py-3 rounded-xl bg-red-50 text-red-600 border border-red-100 text-sm font-medium">
                 Invalid username or password. Please try again.
             </div>
@@ -50,16 +54,16 @@
                 {% csrf_token %}
                 <div>
                     <label class="block text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Username</label>
-                    <input type="text" name="username" 
-                        class="block w-full px-4 py-3.5 md:py-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none transition-all placeholder-slate-300 bg-slate-50 focus:bg-white text-sm md:text-base" 
+                    <input type="text" name="username" autocomplete="username"
+                        class="block w-full px-4 py-3.5 md:py-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none transition-all placeholder-slate-300 bg-slate-50 focus:bg-white text-sm md:text-base"
                         placeholder="Your unique ID" required>
                 </div>
 
                 <div>
                     <label class="block text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Password</label>
                     <div class="relative">
-                        <input type="password" name="password" id="password_field"
-                            class="block w-full px-4 py-3.5 md:py-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none transition-all placeholder-slate-300 bg-slate-50 focus:bg-white text-sm md:text-base" 
+                        <input type="password" name="password" id="password_field" autocomplete="current-password"
+                            class="block w-full px-4 py-3.5 md:py-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none transition-all placeholder-slate-300 bg-slate-50 focus:bg-white text-sm md:text-base"
                             placeholder="••••••••" required>
                         <button type="button" onclick="togglePassword()" class="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-indigo-600 transition-colors">
                             <svg id="eye_icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

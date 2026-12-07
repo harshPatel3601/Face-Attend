@@ -1,35 +1,45 @@
 {% extends 'base.html' %}
 
 {% block content %}
-<div style="text-align: center; margin-top: 20px;">
-    <h2>Face Dataset Collection</h2>
-    <p>Registering Face for Student ID: <strong>{{ student_id }}</strong></p>
-    <p>Please tilt and move your head slowly once the camera starts.</p>
-
-    <!-- Video Container -->
-    <!-- Beautiful, modern mobile video container -->
-<div class="w-full max-w-2xl mx-auto rounded-2xl overflow-hidden shadow-lg border-4 border-purple-100 bg-black relative">
-    <video id="videoElement" autoplay playsinline class="w-full h-[50vh] md:h-[60vh] object-cover"></video>
-    <canvas id="canvasElement" style="display:none;"></canvas>
-    
-    <!-- Optional: A nice recording indicator in the corner -->
-    <div class="absolute top-4 right-4 flex items-center gap-2 bg-black/50 text-white px-3 py-1 rounded-full text-xs font-medium backdrop-blur-sm">
-        <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
-        Live
+<div class="max-w-3xl mx-auto text-center space-y-6 mt-4">
+    <div>
+        <h2 class="text-2xl font-bold text-slate-800">Face Dataset Collection</h2>
+        <p class="text-slate-600 mt-1">
+            Registering Face for: <strong>{{ student.get_full_name|default:student.username }}</strong> (ID: {{ student_id }})
+        </p>
+        <p class="text-sm text-slate-500 mt-1">Please tilt and move your head slowly once the camera starts.</p>
     </div>
-</div>
 
-    <!-- Progress Tracker -->
-    <div style="margin-top: 20px;">
-        <h3 id="progressText">Progress: 0 / 50</h3>
-        <p id="statusText" style="color: orange;">Initializing camera...</p>
-        
-        <!-- Progress Bar -->
-        <div style="width: 100%; max-width: 400px; background-color: #e0e0e0; border-radius: 10px; margin: 10px auto; overflow: hidden;">
-            <div id="progressBar" style="width: 0%; height: 20px; background-color: #28a745; transition: width 0.2s;"></div>
+    <div class="flex justify-center">
+        <button id="switchCamBtn" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 shadow-sm">
+            Switch Camera (Front / Back)
+        </button>
+    </div>
+
+    <div class="w-full max-w-2xl mx-auto rounded-2xl overflow-hidden shadow-lg border-4 border-purple-100 bg-black relative">
+        <video id="videoElement" autoplay playsinline class="w-full h-[50vh] md:h-[60vh] object-cover"></video>
+        <canvas id="canvasElement" style="display:none;"></canvas>
+
+        <div class="absolute top-4 right-4 flex items-center gap-2 bg-black/50 text-white px-3 py-1 rounded-full text-xs font-medium backdrop-blur-sm">
+            <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+            Live
         </div>
     </div>
+
+    <div class="space-y-3">
+        <h3 id="progressText" class="text-lg font-bold text-slate-800">Progress: 0 / 50</h3>
+        <p id="statusText" class="text-sm font-medium text-amber-600">Initializing camera...</p>
+
+        <div class="w-full max-w-md bg-slate-200 rounded-full mx-auto overflow-hidden h-5">
+            <div id="progressBar" class="h-full bg-green-600 transition-all duration-200" style="width: 0%;"></div>
+        </div>
+    </div>
+
+    <form id="trainForm" method="POST" action="{% url 'train_model' %}" class="hidden">
+        {% csrf_token %}
+    </form>
 </div>
+
 <script>
     const video = document.getElementById('videoElement');
     const canvas = document.getElementById('canvasElement');
@@ -37,44 +47,68 @@
     const progressText = document.getElementById('progressText');
     const statusText = document.getElementById('statusText');
     const progressBar = document.getElementById('progressBar');
+    const switchCamBtn = document.getElementById('switchCamBtn');
+    const trainForm = document.getElementById('trainForm');
 
     const totalSamples = 50;
     let currentCount = 0;
-    let isProcessing = false; // Prevents the "Traffic Jam"
+    let isProcessing = false;
+    let facingMode = 'user';
+    let captureTimer = null;
 
-    // 1. Fire up the user's web camera
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } })
-        .then(stream => {
-            video.srcObject = stream;
-            statusText.innerText = "Capturing face samples...";
-            statusText.style.color = "green";
-            
-            // Start the loop. Notice we are NOT using setInterval anymore!
-            setTimeout(captureSampleFrame, 500); 
-        })
-        .catch(err => {
-            console.error("Camera access error:", err);
-            statusText.innerText = "Webcam blocked. Check browser permissions.";
-            statusText.style.color = "red";
-        });
+    function stopCamera() {
+        if (captureTimer) {
+            clearTimeout(captureTimer);
+            captureTimer = null;
+        }
+        const stream = video.srcObject;
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            video.srcObject = null;
+        }
+    }
+
+    function startCamera() {
+        stopCamera();
+        statusText.innerText = 'Starting camera...';
+        statusText.style.color = '#d97706';
+
+        navigator.mediaDevices.getUserMedia({ video: { facingMode } })
+            .then(stream => {
+                video.srcObject = stream;
+                statusText.innerText = 'Capturing face samples...';
+                statusText.style.color = '#16a34a';
+                captureTimer = setTimeout(captureSampleFrame, 500);
+            })
+            .catch(err => {
+                console.error('Camera access error:', err);
+                statusText.innerText = 'Webcam blocked or unavailable. Check browser permissions.';
+                statusText.style.color = '#dc2626';
+            });
+    }
+
+    switchCamBtn.addEventListener('click', () => {
+        facingMode = facingMode === 'user' ? 'environment' : 'user';
+        startCamera();
+    });
 
     function captureSampleFrame() {
-        // Stop if we are already done, video isn't ready, or we are waiting for the server
-        if (!video.videoWidth || currentCount >= totalSamples || isProcessing) return;
+        if (!video.videoWidth || currentCount >= totalSamples || isProcessing) {
+            if (currentCount < totalSamples && video.srcObject) {
+                captureTimer = setTimeout(captureSampleFrame, 200);
+            }
+            return;
+        }
 
-        isProcessing = true; // Lock the process
+        isProcessing = true;
 
-        // OPTIMIZATION 1: Shrink the resolution
-        // We force the image width to be small (320px) which drastically reduces file size
-        const targetWidth = 240; 
+        const targetWidth = 320;
         const scale = targetWidth / video.videoWidth;
         canvas.width = targetWidth;
-        canvas.height = video.videoHeight * scale;
-        
+        canvas.height = Math.round(video.videoHeight * scale);
+
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        
-        // OPTIMIZATION 2: Lower JPEG quality to 0.5 (50%)
-        const imageData = canvas.toDataURL('image/jpeg', 0.3);
+        const imageData = canvas.toDataURL('image/jpeg', 0.6);
 
         fetch("{% url 'process_capture_frame' student_id %}", {
             method: 'POST',
@@ -82,9 +116,9 @@
                 'Content-Type': 'application/json',
                 'X-CSRFToken': '{{ csrf_token }}'
             },
-            body: JSON.stringify({ 
+            body: JSON.stringify({
                 image: imageData,
-                count: currentCount + 1 
+                count: currentCount + 1
             })
         })
         .then(response => response.json())
@@ -93,36 +127,35 @@
                 currentCount++;
                 progressText.innerText = `Progress: ${currentCount} / ${totalSamples}`;
                 statusText.innerText = data.message;
-                statusText.style.color = "green";
+                statusText.style.color = '#16a34a';
                 progressBar.style.width = `${(currentCount / totalSamples) * 100}%`;
 
                 if (currentCount >= totalSamples) {
                     stopCamera();
-                    statusText.innerText = "Done! Training AI model now...";
-                    setTimeout(() => { window.location.href = "{% url 'train_model' %}"; }, 1500);
-                    return; // Stop the loop completely
+                    statusText.innerText = 'Done! Training AI model now...';
+                    setTimeout(() => { trainForm.submit(); }, 800);
                 }
             } else if (data.status === 'analyzing') {
                 statusText.innerText = data.message;
-                statusText.style.color = "orange";
+                statusText.style.color = '#d97706';
+            } else {
+                statusText.innerText = data.message || 'Error uploading sample.';
+                statusText.style.color = '#dc2626';
             }
         })
-        .catch(error => console.error('Upload Error:', error))
+        .catch(error => {
+            console.error('Upload Error:', error);
+            statusText.innerText = 'Network error uploading sample. Retrying...';
+            statusText.style.color = '#dc2626';
+        })
         .finally(() => {
-            // OPTIMIZATION 3: Unlock the process and call the function again ONLY after the server replied
             isProcessing = false;
-            if (currentCount < totalSamples) {
-                // Wait just 100ms before taking the next picture to give the browser a breather
-                setTimeout(captureSampleFrame, 100); 
+            if (currentCount < totalSamples && video.srcObject) {
+                captureTimer = setTimeout(captureSampleFrame, 120);
             }
         });
     }
 
-    function stopCamera() {
-        const stream = video.srcObject;
-        if (stream) {
-            stream.getTracks().forEach(track => track.stop());
-        }
-    }
+    startCamera();
 </script>
 {% endblock %}

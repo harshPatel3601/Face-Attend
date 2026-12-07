@@ -84,8 +84,8 @@
                     {% for log in logs %}
                     <tr class="hover:bg-gray-50 transition-colors">
                         <td class="px-6 py-4 text-gray-700">{{ log.date }}</td>
-                        <td class="px-6 py-4 text-gray-700 font-medium">{{ log.subject.name }}</td>
-                        <td class="px-6 py-4 text-gray-400">{{ log.time }}</td>
+                        <td class="px-6 py-4 text-gray-700 font-medium">{{ log.subject.name|default:"General" }}</td>
+                        <td class="px-6 py-4 text-gray-400">{{ log.time|time:"h:i A" }}</td>
                         <td class="px-6 py-4">
                             {% if log.status == 'Present' %}
                             <span
@@ -102,7 +102,7 @@
                     {% empty %}
                     <tr>
                         <td colspan="4" class="px-6 py-10 text-center text-gray-400 italic">
-                            No attendance records found yet.
+                            No attendance records found for today.
                         </td>
                     </tr>
                     {% endfor %}

@@ -1,6 +1,19 @@
 # Python cache files
 __pycache__/
 *.py[cod]
+*.log
 
-# Database 
+# Virtual environments & env files
+venv/
+env/
+.venv/
+.env
+.env.*
+!.env.example
+
+# Local database, media, static build, and face datasets/models (stored in Cloudinary)
 db.sqlite3
+media/
+staticfiles/
+dataset/
+trainer/

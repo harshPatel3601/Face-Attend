@@ -1,28 +1,10 @@
 {
-  "builds": [
-    {
-      "src": "practice03/wsgi.py",
-      "use": "@vercel/python",
-      "config": {
-        "excludeFiles": [
-          "dataset/**", 
-          "trainer/**", 
-          "media/**", 
-          "venv/**", 
-          ".venv/**", 
-          "*.sqlite3", 
-          "**/__pycache__/**", 
-          "**/*.pyc", 
-          ".pytest_cache/**", 
-          ".vscode/**"
-        ]
-      }
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["bom1"],
+  "functions": {
+    "practice03/wsgi.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{dataset/**,trainer/**,media/**,venv/**,env/**,.venv/**,*.sqlite3,**/__pycache__/**,**/*.pyc,.pytest_cache/**,.vscode/**,.git/**}"
     }
-  ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "practice03/wsgi.py"
-    }
-  ]
+  }
 }
