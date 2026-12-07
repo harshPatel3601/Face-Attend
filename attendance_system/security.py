@@ -142,7 +142,7 @@ class SecurityHeadersMiddleware:
         response = self.get_response(request)
 
         response.setdefault('Content-Security-Policy', self.CSP_POLICY)
-        response.setdefault('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()')
+        response.setdefault('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)')
         response.setdefault('X-Content-Type-Options', 'nosniff')
         response.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
 
@@ -156,7 +156,15 @@ class SecurityHeadersMiddleware:
         if not is_static and (
             (getattr(request, 'user', None) is not None and request.user.is_authenticated)
             or request.path.startswith(
-                ('/process-', '/train-model', '/finish-attendance', admin_prefix)
+                (
+                    '/process-',
+                    '/train-model',
+                    '/finish-attendance',
+                    '/student/',
+                    '/classroom',
+                    '/session/',
+                    admin_prefix,
+                )
             )
         ):
             response['Cache-Control'] = 'no-store, no-cache, must-revalidate, private'

@@ -8,7 +8,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from .models import Subject, UserProfile
+from .models import Classroom, Subject, UserProfile
 
 _UNSAFE_TEXT_RE = re.compile(r'[<>\x00-\x1f\x7f]')
 _ROLL_NO_RE = re.compile(r'^[A-Za-z0-9_-]{1,20}$')
@@ -151,3 +151,77 @@ class RegistrationForm(forms.ModelForm):
                 )
 
         return user
+
+
+class ClassroomForm(forms.ModelForm):
+    class Meta:
+        model = Classroom
+        fields = [
+            'name',
+            'latitude',
+            'longitude',
+            'allowed_radius_meters',
+            'max_gps_accuracy_meters',
+        ]
+        widgets = {
+            'name': forms.TextInput(attrs={'placeholder': 'e.g. Room CS-204'}),
+            'latitude': forms.NumberInput(attrs={'step': '0.000001', 'placeholder': 'e.g. 23.022505'}),
+            'longitude': forms.NumberInput(attrs={'step': '0.000001', 'placeholder': 'e.g. 72.571362'}),
+            'allowed_radius_meters': forms.NumberInput(attrs={'min': '10', 'max': '5000'}),
+            'max_gps_accuracy_meters': forms.NumberInput(attrs={'min': '5', 'max': '1000'}),
+        }
+
+    def __init__(self, *args, professor=None, **kwargs):
+        self.professor = professor
+        super().__init__(*args, **kwargs)
+        if not (self.instance and self.instance.pk):
+            self.fields['max_gps_accuracy_meters'].initial = 250
+            self.initial.setdefault('max_gps_accuracy_meters', 250)
+
+    def clean_name(self):
+        name = _sanitize_text(self.cleaned_data.get('name', ''), 'Classroom name')
+        if not name:
+            raise ValidationError('Classroom name is required.')
+        if self.professor is not None:
+            qs = Classroom.objects.filter(professor=self.professor, name__iexact=name)
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise ValidationError('You already have a classroom with this name.')
+        return name
+
+    def clean_latitude(self):
+        lat = self.cleaned_data.get('latitude')
+        if lat is None or lat < -90 or lat > 90:
+            raise ValidationError('Latitude must be between -90 and 90.')
+        return lat
+
+    def clean_longitude(self):
+        lon = self.cleaned_data.get('longitude')
+        if lon is None or lon < -180 or lon > 180:
+            raise ValidationError('Longitude must be between -180 and 180.')
+        return lon
+
+    def clean_allowed_radius_meters(self):
+        radius = self.cleaned_data.get('allowed_radius_meters')
+        if radius is None or radius < 10 or radius > 5000:
+            raise ValidationError('Allowed radius must be between 10 and 5000 meters.')
+        return radius
+
+    def clean_max_gps_accuracy_meters(self):
+        accuracy = self.cleaned_data.get('max_gps_accuracy_meters')
+        if accuracy is None or accuracy < 5 or accuracy > 1000:
+            raise ValidationError('Max GPS accuracy threshold must be between 5 and 1000 meters.')
+        return accuracy
+
+
+class AttendanceSessionForm(forms.Form):
+    subject = forms.ModelChoiceField(queryset=Subject.objects.none())
+    classroom = forms.ModelChoiceField(queryset=Classroom.objects.none())
+    duration_minutes = forms.IntegerField(min_value=1, max_value=120, initial=15)
+
+    def __init__(self, *args, professor=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if professor is not None:
+            self.fields['subject'].queryset = Subject.objects.filter(professor=professor).order_by('id')
+            self.fields['classroom'].queryset = Classroom.objects.filter(professor=professor).order_by('name')

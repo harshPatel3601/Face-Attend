@@ -3,7 +3,7 @@
 <div class="space-y-8">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <h2 class="text-2xl font-bold text-purple-700">Professor Dashboard Overview</h2>
-        {% if my_subjects.count > 1 %}
+        {% if my_subjects|length > 1 %}
         <form method="GET" class="flex items-center gap-2">
             <label for="subjectSelect" class="text-xs font-bold text-gray-500 uppercase">Subject:</label>
             <select id="subjectSelect" name="subject_id" onchange="this.form.submit()" class="px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700">
@@ -16,6 +16,67 @@
         <span class="inline-block bg-purple-100 text-purple-700 px-4 py-1.5 rounded-full text-xs font-bold">
             Subject: {{ selected_subject.name }}
         </span>
+        {% endif %}
+    </div>
+
+    <div class="ss-card" style="border-color: #e9d5ff;">
+        <div class="ss-header" style="margin-bottom: 1rem;">
+            <div>
+                <h3 class="ss-card-title" style="margin-bottom: 0.2rem;">GPS + QR Attendance Session</h3>
+                <p class="ss-subtitle" style="margin: 0;">Start a timed classroom session to generate a student verification QR code.</p>
+            </div>
+            <div class="ss-btn-row">
+                <a href="{% url 'classroom_settings' %}" class="ss-btn ss-btn-outline">
+                    Classroom Location Settings ({{ classrooms|length }})
+                </a>
+                <a href="{% url 'export_attendance_excel' %}?subject_id={{ selected_subject.id }}" class="ss-btn ss-btn-outline">
+                    Download Excel Report
+                </a>
+            </div>
+        </div>
+
+        {% if classrooms %}
+        <form method="POST" action="{% url 'start_attendance_session' %}" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; align-items: end;">
+            {% csrf_token %}
+            <div>
+                <label class="ss-label" for="{{ session_form.subject.id_for_label }}">Subject</label>
+                {{ session_form.subject }}
+            </div>
+            <div>
+                <label class="ss-label" for="{{ session_form.classroom.id_for_label }}">Classroom Geofence</label>
+                {{ session_form.classroom }}
+            </div>
+            <div>
+                <label class="ss-label" for="{{ session_form.duration_minutes.id_for_label }}">QR Expiry (Minutes)</label>
+                {{ session_form.duration_minutes }}
+            </div>
+            <div>
+                <button type="submit" class="ss-btn ss-btn-primary" style="width: 100%;">
+                    Start Session & Generate QR
+                </button>
+            </div>
+        </form>
+        {% else %}
+        <div class="ss-status-box ss-status-warn">
+            No classroom GPS location configured yet.
+            <a href="{% url 'classroom_settings' %}" style="color: #6d28d9; font-weight: 700; text-decoration: underline; margin-left: 0.35rem;">
+                Set up Classroom Location Settings
+            </a>
+            to enable QR + GPS attendance sessions.
+        </div>
+        {% endif %}
+
+        {% if active_sessions %}
+        <div style="margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid #f1f5f9;">
+            <span class="ss-label" style="margin-bottom: 0.5rem;">Active Sessions</span>
+            <div class="ss-btn-row">
+                {% for sess in active_sessions %}
+                <a href="{% url 'session_qr' sess.id %}" class="ss-btn ss-btn-success" style="font-size: 0.8rem; padding: 0.45rem 0.9rem;">
+                    Open QR: {{ sess.subject.name }} @ {{ sess.classroom.name }} (until {{ sess.expires_at|date:"h:i A" }})
+                </a>
+                {% endfor %}
+            </div>
+        </div>
         {% endif %}
     </div>
 
@@ -84,7 +145,7 @@
                                 </div>
                                 <span class="text-gray-700">{{ student.user.get_full_name|default:student.user.username }}</span>
                             </td>
-                            <td class="py-4 text-gray-500 text-sm">{{ student.roll_no }}</td>
+                            <td class="py-4 text-gray-500 text-sm">{{ student.roll_no|default:"-" }}</td>
                             <td class="py-4 text-center">
                                 <a href="{% url 'capture_face_samples' student.user.id %}" class="bg-blue-50 text-blue-600 border border-blue-200 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-blue-600 hover:text-white transition">
                                     Capture
@@ -152,7 +213,17 @@
                             </div>
                             <div class="overflow-hidden">
                                 <p class="font-bold text-sm text-gray-800 truncate">{{ log.student.get_full_name|default:log.student.username }}</p>
-                                <p class="text-xs text-purple-500 font-medium truncate">{{ log.subject.name|default:"General" }}</p>
+                                <p class="text-xs text-purple-500 font-medium truncate">
+                                    {{ log.subject.name|default:"General" }}{% if log.classroom %} • {{ log.classroom.name }}{% endif %}
+                                </p>
+                                <div class="ss-btn-row" style="margin-top: 0.25rem; gap: 0.35rem;">
+                                    {% if log.face_verified %}
+                                    <span class="ss-badge ss-badge-ok">Face OK</span>
+                                    {% endif %}
+                                    {% if log.location_verified %}
+                                    <span class="ss-badge ss-badge-ok">GPS OK{% if log.distance_meters != None %} ({{ log.distance_meters|floatformat:0 }}m){% endif %}</span>
+                                    {% endif %}
+                                </div>
                             </div>
                         </div>
                         <div class="text-right shrink-0">

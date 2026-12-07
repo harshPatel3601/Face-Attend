@@ -16,7 +16,7 @@
     </div>
 
     <div class="w-full max-w-2xl mx-auto rounded-2xl overflow-hidden shadow-lg border-4 border-purple-100 bg-black relative">
-        <video id="videoElement" autoplay playsinline class="w-full h-[50vh] md:h-[60vh] object-cover"></video>
+        <video id="videoElement" autoplay playsinline muted class="w-full h-[50vh] md:h-[60vh] object-cover"></video>
         <canvas id="canvasElement" style="display:none;"></canvas>
 
         <div class="absolute top-4 right-4 flex items-center gap-2 bg-black/50 text-white px-3 py-1 rounded-full text-xs font-medium backdrop-blur-sm">
@@ -109,6 +109,8 @@
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         const imageData = canvas.toDataURL('image/jpeg', 0.6);
 
+        let nextDelay = 500;
+
         fetch("{% url 'process_attendance_frame' %}", {
             method: 'POST',
             headers: {
@@ -120,8 +122,24 @@
                 subject_id: subjectId
             })
         })
-        .then(response => response.json())
-        .then(data => {
+        .then(async response => {
+            let data = {};
+            try {
+                data = await response.json();
+            } catch (e) {
+                data = { status: 'error', message: `Server error (HTTP ${response.status}).` };
+            }
+            if (!response.ok) {
+                statusText.innerText = data.message || `Server error (HTTP ${response.status}).`;
+                statusText.style.color = '#dc2626';
+                if (response.status === 403 || response.status === 429) {
+                    cameraActive = false;
+                    stopCameraStream();
+                } else {
+                    nextDelay = 2000;
+                }
+                return;
+            }
             if (data.status === 'success') {
                 const people = Array.isArray(data.recognized) ? data.recognized : [];
                 people.forEach(person => {
@@ -140,17 +158,19 @@
             } else {
                 statusText.innerText = data.message || 'Recognition error.';
                 statusText.style.color = '#dc2626';
+                nextDelay = 1500;
             }
         })
         .catch(error => {
             console.error('Error:', error);
             statusText.innerText = 'Network error during scan. Retrying...';
             statusText.style.color = '#dc2626';
+            nextDelay = 2000;
         })
         .finally(() => {
             isProcessing = false;
             if (cameraActive) {
-                scanTimer = setTimeout(captureAndSendFrame, 500);
+                scanTimer = setTimeout(captureAndSendFrame, nextDelay);
             }
         });
     }
@@ -167,6 +187,10 @@
         }
     });
 
+    window.addEventListener('pagehide', () => {
+        cameraActive = false;
+        stopCameraStream();
+    });
     startCamera();
 </script>
 {% endblock %}

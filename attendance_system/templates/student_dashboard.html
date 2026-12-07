@@ -3,15 +3,17 @@
 
 {% block content %}
 <div class="container mx-auto">
-    <!-- FIXED: Header now stacks vertically on mobile, and the Roll No badge expands -->
     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 sm:gap-0 mb-8">
         <div>
             <h1 class="text-2xl font-bold text-gray-800">Student Dashboard</h1>
-            <p class="text-gray-500">Welcome back, {{ request.user.first_name }}!</p>
+            <p class="text-gray-500">Welcome back, {{ request.user.first_name|default:request.user.username }}!</p>
         </div>
-        <div class="w-full sm:w-auto">
+        <div class="ss-btn-row">
+            <a href="{% url 'student_mark_attendance' %}" class="ss-btn ss-btn-primary">
+                Mark Attendance (QR + GPS + Face)
+            </a>
             <div class="block w-full sm:inline-block text-center bg-purple-100 text-purple-700 px-4 py-2.5 rounded-lg font-semibold shadow-sm">
-                Roll No: {{ request.user.userprofile.roll_no }}
+                Roll No: {{ request.user.userprofile.roll_no|default:"-" }}
             </div>
         </div>
     </div>
@@ -76,6 +78,7 @@
                     <tr>
                         <th class="px-6 py-4 font-medium">Date</th>
                         <th class="px-6 py-4 font-medium">Subject</th>
+                        <th class="px-6 py-4 font-medium">Classroom / Checks</th>
                         <th class="px-6 py-4 font-medium">Time</th>
                         <th class="px-6 py-4 font-medium">Status</th>
                     </tr>
@@ -85,6 +88,13 @@
                     <tr class="hover:bg-gray-50 transition-colors">
                         <td class="px-6 py-4 text-gray-700">{{ log.date }}</td>
                         <td class="px-6 py-4 text-gray-700 font-medium">{{ log.subject.name|default:"General" }}</td>
+                        <td class="px-6 py-4 text-xs">
+                            {% if log.classroom %}<div><strong>{{ log.classroom.name }}</strong></div>{% endif %}
+                            <div class="ss-btn-row" style="gap: 0.3rem; margin-top: 0.2rem;">
+                                {% if log.face_verified %}<span class="ss-badge ss-badge-ok">Face OK</span>{% endif %}
+                                {% if log.location_verified %}<span class="ss-badge ss-badge-ok">GPS OK{% if log.distance_meters != None %} ({{ log.distance_meters|floatformat:0 }}m){% endif %}</span>{% endif %}
+                            </div>
+                        </td>
                         <td class="px-6 py-4 text-gray-400">{{ log.time|time:"h:i A" }}</td>
                         <td class="px-6 py-4">
                             {% if log.status == 'Present' %}
@@ -101,7 +111,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="4" class="px-6 py-10 text-center text-gray-400 italic">
+                        <td colspan="5" class="px-6 py-10 text-center text-gray-400 italic">
                             No attendance records found for today.
                         </td>
                     </tr>

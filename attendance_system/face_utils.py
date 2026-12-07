@@ -254,8 +254,9 @@ def train_model() -> tuple[bool, str]:
             invalidate=True,
         )
     finally:
-        if os.path.exists(tmp_yml):
-            os.remove(tmp_yml)
+        for tmp_path in (tmp_yml, tmp_gz):
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
 
     _invalidate_recognizer_cache()
     student_count = len(set(ids))
@@ -366,3 +367,38 @@ def process_single_recognition_frame(img) -> list[int]:
                 best_by_student[sid] = float(confidence)
 
     return [sid for sid, _ in sorted(best_by_student.items(), key=lambda item: item[1])]
+
+
+def verify_student_face_in_frame(img, expected_student_id: int) -> str:
+    """
+    Reuse the existing LBPH recognizer and Haar detector to verify a single student.
+    Returns one of: 'matched', 'mismatch', 'no_face', 'no_model'.
+    """
+    if img is None:
+        return 'no_face'
+
+    recognizer = get_trained_recognizer()
+    if recognizer is None:
+        return 'no_model'
+
+    import cv2
+
+    detector = _get_face_detector()
+    threshold = float(getattr(settings, 'FACE_CONFIDENCE_THRESHOLD', 75.0))
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    faces = detector.detectMultiScale(
+        gray,
+        scaleFactor=1.2,
+        minNeighbors=5,
+        minSize=(40, 40),
+    )
+    if len(faces) == 0:
+        return 'no_face'
+
+    for rect in faces:
+        face_img = _prepare_face(gray, tuple(int(v) for v in rect))
+        student_id, confidence = recognizer.predict(face_img)
+        if int(student_id) == int(expected_student_id) and float(confidence) < threshold:
+            return 'matched'
+
+    return 'mismatch'

@@ -20,7 +20,22 @@ urlpatterns = [
         name='update_attendance',
     ),
 
-    # 5. Camera & AI Logic (Web-based endpoints)
+    # 5. Professor Classroom Location & QR Attendance Sessions
+    path('classroom/settings/', views.classroom_settings, name='classroom_settings'),
+    path('classroom/<int:classroom_id>/edit/', views.edit_classroom, name='edit_classroom'),
+    path('session/start/', views.start_attendance_session, name='start_attendance_session'),
+    path('session/<int:session_id>/qr/', views.session_qr_view, name='session_qr'),
+    path('session/<int:session_id>/status/', views.session_live_status, name='session_live_status'),
+    path('session/<int:session_id>/stop/', views.stop_attendance_session, name='stop_attendance_session'),
+
+    # 6. Student QR + GPS + Face Verification Workflow
+    path('student/mark-attendance/', views.student_mark_attendance, name='student_mark_attendance'),
+    path('student/decode-qr/', views.student_decode_qr_frame, name='student_decode_qr'),
+    path('student/validate-qr/', views.student_validate_qr, name='student_validate_qr'),
+    path('student/verify-location/', views.student_verify_location, name='student_verify_location'),
+    path('student/verify-face-mark/', views.student_verify_face_and_mark, name='student_verify_face_and_mark'),
+
+    # 7. Existing Professor Camera & AI Logic (Web-based endpoints)
     path('start-camera/', views.start_camera_attendance, name='start_camera'),
     path(
         'process-attendance-frame/',
@@ -44,11 +59,12 @@ urlpatterns = [
     # AI Training (POST-only)
     path('train-model/', views.train_attendance_model, name='train_model'),
 
-    # 6. Records & Utils
+    # 8. Records, Excel Export & Utils
     path('records/', views.attendance_records, name='attendance_records'),
+    path('records/export/', views.export_attendance_excel, name='export_attendance_excel'),
     path('submit-attendance/', views.submit_attendance, name='submit_attendance'),
 
-    # 7. Logout Flow
+    # 9. Logout Flow
     path('logout-confirm/', views.logout_confirm_view, name='logout_confirm'),
     path('logout/', views.custom_logout, name='logout'),
 ]

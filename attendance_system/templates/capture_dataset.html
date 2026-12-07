@@ -17,7 +17,7 @@
     </div>
 
     <div class="w-full max-w-2xl mx-auto rounded-2xl overflow-hidden shadow-lg border-4 border-purple-100 bg-black relative">
-        <video id="videoElement" autoplay playsinline class="w-full h-[50vh] md:h-[60vh] object-cover"></video>
+        <video id="videoElement" autoplay playsinline muted class="w-full h-[50vh] md:h-[60vh] object-cover"></video>
         <canvas id="canvasElement" style="display:none;"></canvas>
 
         <div class="absolute top-4 right-4 flex items-center gap-2 bg-black/50 text-white px-3 py-1 rounded-full text-xs font-medium backdrop-blur-sm">
@@ -110,6 +110,9 @@
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         const imageData = canvas.toDataURL('image/jpeg', 0.6);
 
+        let nextDelay = 300;
+        let stopRetry = false;
+
         fetch("{% url 'process_capture_frame' student_id %}", {
             method: 'POST',
             headers: {
@@ -121,14 +124,31 @@
                 count: currentCount + 1
             })
         })
-        .then(response => response.json())
-        .then(data => {
+        .then(async response => {
+            let data = {};
+            try {
+                data = await response.json();
+            } catch (e) {
+                data = { status: 'error', message: `Server error (HTTP ${response.status}).` };
+            }
+            if (!response.ok) {
+                statusText.innerText = data.message || `Capture failed (HTTP ${response.status}).`;
+                statusText.style.color = '#dc2626';
+                if (response.status === 403 || response.status === 429) {
+                    stopRetry = true;
+                    stopCamera();
+                } else {
+                    nextDelay = 1500;
+                }
+                return;
+            }
             if (data.status === 'success') {
                 currentCount++;
                 progressText.innerText = `Progress: ${currentCount} / ${totalSamples}`;
                 statusText.innerText = data.message;
                 statusText.style.color = '#16a34a';
                 progressBar.style.width = `${(currentCount / totalSamples) * 100}%`;
+                nextDelay = 180;
 
                 if (currentCount >= totalSamples) {
                     stopCamera();
@@ -138,24 +158,28 @@
             } else if (data.status === 'analyzing') {
                 statusText.innerText = data.message;
                 statusText.style.color = '#d97706';
+                nextDelay = 300;
             } else {
                 statusText.innerText = data.message || 'Error uploading sample.';
                 statusText.style.color = '#dc2626';
+                nextDelay = 1500;
             }
         })
         .catch(error => {
             console.error('Upload Error:', error);
             statusText.innerText = 'Network error uploading sample. Retrying...';
             statusText.style.color = '#dc2626';
+            nextDelay = 1500;
         })
         .finally(() => {
             isProcessing = false;
-            if (currentCount < totalSamples && video.srcObject) {
-                captureTimer = setTimeout(captureSampleFrame, 120);
+            if (!stopRetry && currentCount < totalSamples && video.srcObject) {
+                captureTimer = setTimeout(captureSampleFrame, nextDelay);
             }
         });
     }
 
+    window.addEventListener('pagehide', stopCamera);
     startCamera();
 </script>
 {% endblock %}

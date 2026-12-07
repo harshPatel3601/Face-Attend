@@ -1,0 +1,234 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="ss-wrap">
+    <div class="ss-header">
+        <div>
+            <h1 class="ss-title">Classroom Location Settings</h1>
+            <p class="ss-subtitle">Register classroom GPS coordinates and allowed attendance radius for student verification.</p>
+        </div>
+        <a href="{% url 'dashboard' %}" class="ss-btn ss-btn-outline">Back to Dashboard</a>
+    </div>
+
+    <div class="ss-grid-2">
+        <div class="ss-card">
+            <h2 class="ss-card-title">
+                {% if editing %}Update Classroom: {{ edit_target.name }}{% else %}Add New Classroom Location{% endif %}
+            </h2>
+
+            {% if form.errors %}
+            <div class="ss-status-box ss-status-error" style="margin-bottom: 1rem;">
+                {% for field in form %}
+                    {% for err in field.errors %}
+                        <div>{{ field.label }}: {{ err }}</div>
+                    {% endfor %}
+                {% endfor %}
+                {% for err in form.non_field_errors %}
+                    <div>{{ err }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <form method="POST" id="classroomForm">
+                {% csrf_token %}
+
+                <div class="ss-field">
+                    <label class="ss-label" for="{{ form.name.id_for_label }}">Classroom Name</label>
+                    {{ form.name }}
+                </div>
+
+                <div class="ss-field">
+                    <button type="button" id="captureGpsBtn" class="ss-btn ss-btn-outline" style="width: 100%;">
+                        Capture Current Classroom GPS Coordinates
+                    </button>
+                    <div id="gpsCaptureStatus" class="ss-status-box ss-status-info ss-hidden"></div>
+                </div>
+
+                <div class="ss-grid-2" style="gap: 0.75rem;">
+                    <div class="ss-field">
+                        <label class="ss-label" for="{{ form.latitude.id_for_label }}">Latitude</label>
+                        {{ form.latitude }}
+                    </div>
+                    <div class="ss-field">
+                        <label class="ss-label" for="{{ form.longitude.id_for_label }}">Longitude</label>
+                        {{ form.longitude }}
+                    </div>
+                </div>
+
+                <div class="ss-grid-2" style="gap: 0.75rem;">
+                    <div class="ss-field">
+                        <label class="ss-label" for="{{ form.allowed_radius_meters.id_for_label }}">Allowed Radius (Meters)</label>
+                        {{ form.allowed_radius_meters }}
+                    </div>
+                    <div class="ss-field">
+                        <label class="ss-label" for="{{ form.max_gps_accuracy_meters.id_for_label }}">Max GPS Accuracy (Meters)</label>
+                        {{ form.max_gps_accuracy_meters }}
+                        <p style="margin: 0.35rem 0 0; font-size: 0.74rem; color: #64748b;">
+                            100m for strict outdoor GPS; 250m–500m recommended for indoor classrooms &amp; laptop Wi-Fi.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="ss-btn-row" style="margin-top: 0.5rem;">
+                    <button type="submit" class="ss-btn ss-btn-primary">
+                        {% if editing %}Update Classroom Location{% else %}Save Classroom Location{% endif %}
+                    </button>
+                    {% if editing %}
+                    <a href="{% url 'classroom_settings' %}" class="ss-btn ss-btn-outline">Cancel Edit</a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+
+        <div class="ss-card">
+            <h2 class="ss-card-title">Saved Classrooms ({{ classrooms|length }})</h2>
+
+            {% if classrooms %}
+            <div class="ss-table-wrap">
+                <table class="ss-table" style="min-width: 440px;">
+                    <thead>
+                        <tr>
+                            <th>Classroom</th>
+                            <th>Coordinates</th>
+                            <th>Radius / Acc</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for room in classrooms %}
+                        <tr>
+                            <td><strong>{{ room.name }}</strong></td>
+                            <td>
+                                <span style="font-family: monospace; font-size: 0.8rem;">
+                                    {{ room.latitude }}, {{ room.longitude }}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="ss-badge ss-badge-purple">{{ room.allowed_radius_meters }}m</span>
+                                <span class="ss-badge ss-badge-neutral">±{{ room.max_gps_accuracy_meters }}m</span>
+                            </td>
+                            <td>
+                                <a href="{% url 'edit_classroom' room.id %}" class="ss-btn ss-btn-outline" style="padding: 0.35rem 0.7rem; font-size: 0.75rem;">
+                                    Update
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="ss-status-box ss-status-warn">
+                No classroom GPS locations configured yet. Capture your classroom coordinates on the left to enable GPS attendance sessions.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const captureBtn = document.getElementById('captureGpsBtn');
+    const statusEl = document.getElementById('gpsCaptureStatus');
+    const latInput = document.getElementById('{{ form.latitude.id_for_label }}');
+    const lonInput = document.getElementById('{{ form.longitude.id_for_label }}');
+    const accuracyInput = document.getElementById('{{ form.max_gps_accuracy_meters.id_for_label }}');
+    const isEditing = {% if editing %}true{% else %}false{% endif %};
+
+    function showStatus(msg, cls) {
+        statusEl.textContent = msg;
+        statusEl.className = 'ss-status-box ' + cls;
+    }
+
+    if (!captureBtn) return;
+
+    captureBtn.addEventListener('click', function () {
+        if (!navigator.geolocation) {
+            showStatus('Geolocation is not supported by this browser.', 'ss-status-error');
+            return;
+        }
+        captureBtn.disabled = true;
+        showStatus('Refining classroom GPS coordinates...', 'ss-status-info');
+
+        let bestPos = null;
+        let settled = false;
+        let watchId = null;
+        let timerId = null;
+
+        function finishCapture(pos) {
+            if (settled) return;
+            settled = true;
+            if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+            if (timerId !== null) clearTimeout(timerId);
+            captureBtn.disabled = false;
+
+            latInput.value = pos.coords.latitude.toFixed(6);
+            lonInput.value = pos.coords.longitude.toFixed(6);
+            const acc = Math.round(pos.coords.accuracy || 0);
+            const currentMax = Number((accuracyInput && accuracyInput.value) || 250);
+
+            if (!isEditing && accuracyInput && acc > currentMax) {
+                const suggested = Math.min(1000, Math.ceil((acc + 50) / 50) * 50);
+                accuracyInput.value = suggested;
+                showStatus(
+                    'Captured GPS: ' + latInput.value + ', ' + lonInput.value +
+                    ' (device accuracy ±' + acc + 'm). Adjusted Max GPS Accuracy to ' + suggested + 'm. Click Save to store.',
+                    'ss-status-ok'
+                );
+                return;
+            }
+
+            if (isEditing && acc > currentMax) {
+                showStatus(
+                    'Captured GPS: ' + latInput.value + ', ' + lonInput.value +
+                    ' (accuracy ±' + acc + 'm exceeds your current limit ±' + currentMax + 'm — consider increasing Max GPS Accuracy before saving).',
+                    'ss-status-warn'
+                );
+                return;
+            }
+
+            showStatus(
+                'Captured GPS: ' + latInput.value + ', ' + lonInput.value + ' (accuracy ±' + acc + 'm). Click Save to store.',
+                'ss-status-ok'
+            );
+        }
+
+        function failCapture(err) {
+            if (settled) return;
+            if (bestPos) {
+                finishCapture(bestPos);
+                return;
+            }
+            settled = true;
+            if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+            if (timerId !== null) clearTimeout(timerId);
+            captureBtn.disabled = false;
+            if (err && err.code === 1) {
+                showStatus('Location permission denied. Please enable location access or enter coordinates manually.', 'ss-status-error');
+            } else {
+                showStatus('Could not obtain GPS reading (' + (err ? err.message : 'timeout') + '). You can enter coordinates manually.', 'ss-status-warn');
+            }
+        }
+
+        watchId = navigator.geolocation.watchPosition(
+            function (pos) {
+                if (!bestPos || pos.coords.accuracy < bestPos.coords.accuracy) {
+                    bestPos = pos;
+                }
+                if (pos.coords.accuracy <= 100) {
+                    finishCapture(bestPos);
+                    return;
+                }
+                if (timerId === null) {
+                    timerId = setTimeout(function () {
+                        if (bestPos) finishCapture(bestPos);
+                    }, 3500);
+                }
+            },
+            failCapture,
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        );
+    });
+})();
+</script>
+{% endblock %}

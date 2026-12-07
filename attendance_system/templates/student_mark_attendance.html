@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="ss-wrap" style="max-width: 720px;">
+    <div class="ss-header">
+        <div>
+            <h1 class="ss-title">Mark GPS & Face Attendance</h1>
+            <p class="ss-subtitle">Complete QR scan, GPS geofence check, and live face recognition.</p>
+        </div>
+        <a href="{% url 'dashboard' %}" class="ss-btn ss-btn-outline">Back to Dashboard</a>
+    </div>
+
+    <div class="ss-stepper">
+        <div id="stepIndicatorQr" class="ss-step is-active">1. Scan QR</div>
+        <div id="stepIndicatorGps" class="ss-step">2. Verify GPS</div>
+        <div id="stepIndicatorFace" class="ss-step">3. Face Check</div>
+        <div id="stepIndicatorDone" class="ss-step">4. Marked</div>
+    </div>
+
+    <!-- Step 1: QR Scan -->
+    <div id="panelQr" class="ss-card">
+        <h2 class="ss-card-title">Step 1: Scan Session QR Code</h2>
+        <div class="ss-video-frame">
+            <video id="qrVideo" autoplay playsinline muted></video>
+            <canvas id="qrCanvas" class="ss-hidden"></canvas>
+        </div>
+        <div id="qrStatus" class="ss-status-box ss-status-info">Starting QR scanner...</div>
+
+        <div class="ss-field" style="margin-top: 1rem;">
+            <label class="ss-label" for="manualTokenInput">Or Paste Session Link / QR Token</label>
+            <div style="display: flex; gap: 0.5rem;">
+                <input type="text" id="manualTokenInput" class="ss-input" placeholder="Paste scanned QR link or token...">
+                <button type="button" id="verifyTokenBtn" class="ss-btn ss-btn-primary">Verify QR</button>
+            </div>
+        </div>
+        <button type="button" id="restartQrBtn" class="ss-btn ss-btn-outline ss-hidden">Restart QR Scanner</button>
+    </div>
+
+    <!-- Step 2: GPS Verification -->
+    <div id="panelGps" class="ss-card ss-hidden">
+        <h2 class="ss-card-title">Step 2: Classroom GPS Location Verification</h2>
+        <p id="sessionSummary" class="ss-subtitle" style="margin-bottom: 0.75rem;"></p>
+        <div id="gpsStatus" class="ss-status-box ss-status-info">Waiting for GPS location...</div>
+        <div class="ss-btn-row" style="margin-top: 1rem;">
+            <button type="button" id="retryGpsBtn" class="ss-btn ss-btn-primary ss-hidden">Retry GPS Verification</button>
+        </div>
+    </div>
+
+    <!-- Step 3: Live Face Verification -->
+    <div id="panelFace" class="ss-card ss-hidden">
+        <h2 class="ss-card-title">Step 3: Live Face Verification</h2>
+        <div class="ss-video-frame">
+            <video id="faceVideo" autoplay playsinline muted></video>
+            <canvas id="faceCanvas" class="ss-hidden"></canvas>
+        </div>
+        <div id="faceStatus" class="ss-status-box ss-status-info">Starting front camera...</div>
+        <div class="ss-btn-row" style="margin-top: 1rem;">
+            <button type="button" id="retryFaceBtn" class="ss-btn ss-btn-primary ss-hidden">Retry Face Verification</button>
+        </div>
+    </div>
+
+    <!-- Step 4: Completion -->
+    <div id="panelDone" class="ss-card ss-hidden" style="text-align: center;">
+        <div style="width: 56px; height: 56px; margin: 0 auto 1rem; border-radius: 9999px; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 800;">
+            ✓
+        </div>
+        <h2 class="ss-card-title" style="color: #15803d;">Attendance Marked Present!</h2>
+        <p class="ss-subtitle">Face verified successfully and location verified successfully.</p>
+        <p id="doneSummary" style="margin: 0.75rem 0 1.25rem; font-weight: 600; color: #334155;"></p>
+        <a href="{% url 'dashboard' %}" class="ss-btn ss-btn-primary">Return to Student Dashboard</a>
+    </div>
+</div>
+
+<script>
+window.SURESCAN_CONFIG = {
+    csrfToken: "{{ csrf_token }}",
+    initialToken: "{{ initial_token|escapejs }}",
+    decodeQrUrl: "{% url 'student_decode_qr' %}",
+    validateQrUrl: "{% url 'student_validate_qr' %}",
+    verifyLocationUrl: "{% url 'student_verify_location' %}",
+    verifyFaceUrl: "{% url 'student_verify_face_and_mark' %}"
+};
+</script>
+<script src="{% static 'js/student_attendance.js' %}?v=3"></script>
+{% endblock %}

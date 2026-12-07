@@ -6,3 +6,4 @@ numpy==1.26.4
 cloudinary==1.47.0
 whitenoise==6.12.0
 tzdata
+xlsxwriter==3.2.9

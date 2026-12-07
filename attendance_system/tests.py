@@ -1,9 +1,11 @@
 import base64
 import datetime
+import io
 import json
 import os
 import subprocess
 import sys
+import zipfile
 from unittest.mock import MagicMock, patch
 
 import cv2
@@ -20,7 +22,16 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .face_utils import _fetch_cloud_model_meta, _get_model_paths
-from .models import Attendance, Subject, UserProfile
+from .geo_utils import haversine_distance_meters, sign_location_proof, sign_session_qr_token
+from .models import (
+    Attendance,
+    AttendanceSession,
+    AttendanceVerificationLog,
+    Classroom,
+    Subject,
+    UserProfile,
+)
+from .qr_utils import _encode_qr_matrix
 from .security import SecurityHeadersMiddleware
 
 
@@ -215,7 +226,7 @@ class AttendanceSystemTests(TestCase):
         self.assertIn("frame-ancestors 'none'", resp['Content-Security-Policy'])
         self.assertEqual(resp['X-Content-Type-Options'], 'nosniff')
         self.assertEqual(resp['X-Frame-Options'], 'DENY')
-        self.assertEqual(resp['Permissions-Policy'], 'camera=(self), microphone=(), geolocation=()')
+        self.assertEqual(resp['Permissions-Policy'], 'camera=(self), microphone=(), geolocation=(self)')
         self.assertIn('no-store', resp['Cache-Control'])
         self.assertNotIn('Access-Control-Allow-Origin', resp)
 
@@ -405,7 +416,7 @@ class AttendanceSystemTests(TestCase):
         with CaptureQueriesContext(connection) as prof_queries:
             prof_resp = self.client.get(reverse('dashboard'))
         self.assertEqual(prof_resp.status_code, 200)
-        self.assertLessEqual(len(prof_queries), 8)
+        self.assertLessEqual(len(prof_queries), 11)
 
         rec_resp = self.client.get(reverse('attendance_records'))
         self.assertEqual(rec_resp.status_code, 200)
@@ -435,3 +446,412 @@ class AttendanceSystemTests(TestCase):
             resource_type='raw',
             type='upload',
         )
+
+    def _create_classroom_and_session(self, expired: bool = False, active: bool = True):
+        classroom, _ = Classroom.objects.get_or_create(
+            professor=self.professor,
+            name='Room CS-101',
+            defaults={
+                'latitude': '23.022505',
+                'longitude': '72.571362',
+                'allowed_radius_meters': 100,
+                'max_gps_accuracy_meters': 100,
+            },
+        )
+        now = timezone.now()
+        expires_at = now - datetime.timedelta(minutes=5) if expired else now + datetime.timedelta(minutes=15)
+        session = AttendanceSession.objects.create(
+            professor=self.professor,
+            subject=self.subject,
+            classroom=classroom,
+            is_active=active,
+            started_at=now - datetime.timedelta(minutes=10),
+            expires_at=expires_at,
+        )
+        return classroom, session
+
+    def test_professor_classroom_settings_crud_and_idor_protection(self):
+        self.client.login(username='prof1', password='StrongPassword123!')
+        resp = self.client.post(
+            reverse('classroom_settings'),
+            {
+                'name': 'Lab A',
+                'latitude': '23.022505',
+                'longitude': '72.571362',
+                'allowed_radius_meters': 120,
+                'max_gps_accuracy_meters': 80,
+            },
+        )
+        self.assertRedirects(resp, reverse('classroom_settings'))
+        room = Classroom.objects.get(professor=self.professor, name='Lab A')
+
+        # Invalid latitude rejected
+        bad_resp = self.client.post(
+            reverse('classroom_settings'),
+            {
+                'name': 'Bad Room',
+                'latitude': '95.000000',
+                'longitude': '72.571362',
+                'allowed_radius_meters': 100,
+                'max_gps_accuracy_meters': 80,
+            },
+        )
+        self.assertEqual(bad_resp.status_code, 200)
+        self.assertFalse(Classroom.objects.filter(name='Bad Room').exists())
+
+        # Another professor cannot edit this classroom
+        prof2 = User.objects.create_user(username='prof2', password='StrongPassword123!')
+        UserProfile.objects.create(user=prof2, user_type='Professor', department='IT')
+        self.client.login(username='prof2', password='StrongPassword123!')
+        self.assertEqual(self.client.get(reverse('edit_classroom', args=[room.id])).status_code, 404)
+
+    def test_haversine_distance_calculation(self):
+        self.assertAlmostEqual(
+            haversine_distance_meters(23.022505, 72.571362, 23.022505, 72.571362),
+            0.0,
+            places=2,
+        )
+        dist = haversine_distance_meters(23.022505, 72.571362, 23.023505, 72.571362)
+        self.assertTrue(105.0 <= dist <= 115.0)
+
+    def test_qr_encode_and_opencv_decode_endpoint(self):
+        _, session = self._create_classroom_and_session()
+        token = sign_session_qr_token(session)
+        qr_url = f'https://faceattends.vercel.app/student/mark-attendance/?token={token}'
+
+        matrix = _encode_qr_matrix(qr_url)
+        scale, q, n = 6, 4, len(matrix)
+        img = np.full(((n + 2 * q) * scale, (n + 2 * q) * scale, 3), 255, dtype=np.uint8)
+        for r in range(n):
+            for c in range(n):
+                if matrix[r][c]:
+                    y0, x0 = (r + q) * scale, (c + q) * scale
+                    img[y0:y0 + scale, x0:x0 + scale] = 0
+        ok, buf = cv2.imencode('.png', img)
+        self.assertTrue(ok)
+        b64_png = 'data:image/png;base64,' + base64.b64encode(buf.tobytes()).decode('ascii')
+
+        self.client.login(username='stud1', password='StrongPassword123!')
+        resp = self.client.post(
+            reverse('student_decode_qr'),
+            data=json.dumps({'image': b64_png}),
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['token'], qr_url)
+
+    def test_student_qr_and_gps_validation_rejects_expired_outside_and_low_accuracy(self):
+        _, expired_sess = self._create_classroom_and_session(expired=True)
+        expired_token = sign_session_qr_token(expired_sess)
+
+        self.client.login(username='stud1', password='StrongPassword123!')
+
+        # Expired QR rejected
+        exp_resp = self.client.post(
+            reverse('student_validate_qr'),
+            data=json.dumps({'token': expired_token}),
+            content_type='application/json',
+        )
+        self.assertEqual(exp_resp.status_code, 400)
+        self.assertIn('expired', exp_resp.json()['message'].lower())
+
+        # Active session setup
+        _, active_sess = self._create_classroom_and_session(expired=False, active=True)
+        active_token = sign_session_qr_token(active_sess)
+
+        # Outside classroom radius (~550m away)
+        outside_resp = self.client.post(
+            reverse('student_verify_location'),
+            data=json.dumps(
+                {
+                    'token': active_token,
+                    'latitude': 23.027505,
+                    'longitude': 72.571362,
+                    'accuracy': 20,
+                }
+            ),
+            content_type='application/json',
+        )
+        self.assertEqual(outside_resp.status_code, 400)
+        self.assertEqual(
+            outside_resp.json()['message'],
+            'You are outside the classroom attendance area.',
+        )
+
+        # Insufficient GPS accuracy (250m > 100m threshold)
+        acc_resp = self.client.post(
+            reverse('student_verify_location'),
+            data=json.dumps(
+                {
+                    'token': active_token,
+                    'latitude': 23.022550,
+                    'longitude': 72.571380,
+                    'accuracy': 250,
+                }
+            ),
+            content_type='application/json',
+        )
+        self.assertEqual(acc_resp.status_code, 400)
+        self.assertEqual(acc_resp.json()['message'], 'GPS accuracy is insufficient.')
+        self.assertTrue(
+            AttendanceVerificationLog.objects.filter(
+                student=self.student1, session=active_sess, outcome='failed'
+            ).exists()
+        )
+
+    @patch('attendance_system.face_utils.verify_student_face_in_frame')
+    def test_student_full_gps_qr_face_attendance_flow_and_failures(self, mock_face_verify):
+        classroom, session = self._create_classroom_and_session()
+        token = sign_session_qr_token(session)
+
+        self.client.login(username='stud1', password='StrongPassword123!')
+
+        # Step 1: Valid QR
+        qr_resp = self.client.post(
+            reverse('student_validate_qr'),
+            data=json.dumps({'token': token}),
+            content_type='application/json',
+        )
+        self.assertEqual(qr_resp.status_code, 200)
+
+        # Step 2: Valid GPS within ~15m
+        gps_resp = self.client.post(
+            reverse('student_verify_location'),
+            data=json.dumps(
+                {
+                    'token': token,
+                    'latitude': 23.022600,
+                    'longitude': 72.571400,
+                    'accuracy': 25,
+                }
+            ),
+            content_type='application/json',
+        )
+        self.assertEqual(gps_resp.status_code, 200)
+        proof = gps_resp.json()['location_proof']
+
+        # Security check: student2 cannot use student1's location_proof
+        self.client.login(username='stud2', password='StrongPassword123!')
+        mock_face_verify.return_value = 'matched'
+        spoof_resp = self.client.post(
+            reverse('student_verify_face_and_mark'),
+            data=json.dumps(
+                {
+                    'token': token,
+                    'location_proof': proof,
+                    'image': _make_base64_jpeg(),
+                }
+            ),
+            content_type='application/json',
+        )
+        self.assertEqual(spoof_resp.status_code, 400)
+        self.assertFalse(
+            Attendance.objects.filter(student=self.student2, session=session).exists()
+        )
+
+        # Back to student1: face mismatch rejects attendance
+        self.client.login(username='stud1', password='StrongPassword123!')
+        mock_face_verify.return_value = 'mismatch'
+        mismatch_resp = self.client.post(
+            reverse('student_verify_face_and_mark'),
+            data=json.dumps(
+                {
+                    'token': token,
+                    'location_proof': proof,
+                    'image': _make_base64_jpeg(),
+                }
+            ),
+            content_type='application/json',
+        )
+        self.assertEqual(mismatch_resp.status_code, 400)
+        self.assertEqual(mismatch_resp.json()['message'], 'Face verification failed.')
+        self.assertFalse(
+            Attendance.objects.filter(student=self.student1, session=session).exists()
+        )
+
+        # Face matches -> marks Present with full GPS & Face audit data
+        mock_face_verify.return_value = 'matched'
+        ok_resp = self.client.post(
+            reverse('student_verify_face_and_mark'),
+            data=json.dumps(
+                {
+                    'token': token,
+                    'location_proof': proof,
+                    'image': _make_base64_jpeg(),
+                }
+            ),
+            content_type='application/json',
+        )
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertEqual(ok_resp.json()['message'], 'Face verified successfully.')
+
+        att = Attendance.objects.get(student=self.student1, session=session)
+        self.assertEqual(att.status, 'Present')
+        self.assertTrue(att.face_verified)
+        self.assertTrue(att.location_verified)
+        self.assertEqual(att.classroom, classroom)
+        self.assertEqual(att.professor, self.professor)
+        self.assertIsNotNone(att.distance_meters)
+        self.assertLessEqual(att.distance_meters, 100.0)
+
+        # Duplicate mark attempt rejected with 409
+        dup_resp = self.client.post(
+            reverse('student_verify_face_and_mark'),
+            data=json.dumps(
+                {
+                    'token': token,
+                    'location_proof': proof,
+                    'image': _make_base64_jpeg(),
+                }
+            ),
+            content_type='application/json',
+        )
+        self.assertEqual(dup_resp.status_code, 409)
+        self.assertEqual(dup_resp.json()['message'], 'Attendance already marked.')
+
+    def test_professor_excel_export_and_session_qr_flow(self):
+        classroom, session = self._create_classroom_and_session()
+        Attendance.objects.create(
+            student=self.student1,
+            subject=self.subject,
+            professor=self.professor,
+            classroom=classroom,
+            session=session,
+            status='Present',
+            face_verified=True,
+            location_verified=True,
+            distance_meters=12.4,
+            gps_accuracy_meters=18.0,
+        )
+
+        # Student blocked from Excel export
+        self.client.login(username='stud1', password='StrongPassword123!')
+        self.assertEqual(
+            self.client.get(reverse('export_attendance_excel')).status_code,
+            302,
+        )
+
+        # Professor gets valid XLSX workbook
+        self.client.login(username='prof1', password='StrongPassword123!')
+        qr_page = self.client.get(reverse('session_qr', args=[session.id]))
+        self.assertEqual(qr_page.status_code, 200)
+        self.assertContains(qr_page, '<svg')
+
+        export_resp = self.client.get(reverse('export_attendance_excel'))
+        self.assertEqual(export_resp.status_code, 200)
+        self.assertEqual(
+            export_resp['Content-Type'],
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        self.assertTrue(export_resp.content.startswith(b'PK'))
+
+    def test_professor_dashboard_renders_subject_switcher_with_multiple_subjects(self):
+        Subject.objects.create(name='Databases 202', professor=self.professor)
+        self.client.login(username='prof1', password='StrongPassword123!')
+        resp = self.client.get(reverse('dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="subjectSelect"')
+        self.assertContains(resp, 'Databases 202')
+
+    @override_settings(RATE_LIMIT_ENABLED=True)
+    def test_register_rate_limit_applies_only_to_post_requests(self):
+        cache.clear()
+        # Multiple page refreshes (GET) must not trigger registration rate limit
+        for _ in range(8):
+            get_resp = self.client.get(reverse('register'))
+            self.assertEqual(get_resp.status_code, 200)
+
+        # Repeated invalid POST attempts hit 429 on 6th attempt
+        for _ in range(5):
+            post_resp = self.client.post(reverse('register'), {'username': 'bad'})
+            self.assertEqual(post_resp.status_code, 200)
+
+        blocked_resp = self.client.post(reverse('register'), {'username': 'bad'})
+        self.assertEqual(blocked_resp.status_code, 429)
+
+    def test_stop_session_marks_only_unseen_students_absent_in_bulk(self):
+        classroom, session = self._create_classroom_and_session()
+        Attendance.objects.create(
+            student=self.student1,
+            subject=self.subject,
+            professor=self.professor,
+            classroom=classroom,
+            session=session,
+            status='Present',
+            face_verified=True,
+            location_verified=True,
+        )
+
+        self.client.login(username='prof1', password='StrongPassword123!')
+        resp = self.client.post(
+            reverse('stop_attendance_session', args=[session.id]),
+            {'mark_absent': '1'},
+        )
+        self.assertRedirects(resp, f"{reverse('dashboard')}?subject_id={self.subject.id}")
+
+        session.refresh_from_db()
+        self.assertFalse(session.is_active)
+        today = timezone.localdate()
+        self.assertEqual(
+            Attendance.objects.get(student=self.student1, subject=self.subject, date=today).status,
+            'Present',
+        )
+        self.assertEqual(
+            Attendance.objects.get(student=self.student2, subject=self.subject, date=today).status,
+            'Absent',
+        )
+
+    def test_excel_export_disables_formula_interpretation(self):
+        classroom, session = self._create_classroom_and_session()
+        profile1 = self.student1.userprofile
+        profile1.department = '=1+1'
+        profile1.save(update_fields=['department'])
+
+        Attendance.objects.create(
+            student=self.student1,
+            subject=self.subject,
+            professor=self.professor,
+            classroom=classroom,
+            session=session,
+            status='Present',
+        )
+        self.client.login(username='prof1', password='StrongPassword123!')
+        resp = self.client.get(reverse('export_attendance_excel'))
+        self.assertEqual(resp.status_code, 200)
+
+        with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+            sheet_xml = zf.read('xl/worksheets/sheet1.xml').decode('utf-8')
+        self.assertNotIn('<f>', sheet_xml)
+
+    def test_location_proof_preserves_exact_boundary_precision(self):
+        classroom, session = self._create_classroom_and_session()
+        proof = sign_location_proof(
+            self.student1.id,
+            session.id,
+            23.0225054,
+            72.5713624,
+            0.05,
+            15.125,
+        )
+        from .geo_utils import verify_location_proof
+
+        parsed = verify_location_proof(proof, self.student1.id, session.id)
+        self.assertIsNotNone(parsed)
+        self.assertAlmostEqual(parsed['lat'], 23.0225054, places=7)
+        self.assertAlmostEqual(parsed['lon'], 72.5713624, places=7)
+        self.assertAlmostEqual(parsed['acc'], 15.125, places=3)
+
+    def test_qr_encoder_versions_1_through_10_decode_with_opencv(self):
+        detector = cv2.QRCodeDetector()
+        for length in (12, 34, 80, 136, 194, 260):
+            payload = 'Q' * length
+            matrix = _encode_qr_matrix(payload)
+            scale, q, n = 4, 4, len(matrix)
+            img = np.full(((n + 2 * q) * scale, (n + 2 * q) * scale, 3), 255, dtype=np.uint8)
+            for r in range(n):
+                for c in range(n):
+                    if matrix[r][c]:
+                        y0, x0 = (r + q) * scale, (c + q) * scale
+                        img[y0:y0 + scale, x0:x0 + scale] = 0
+            decoded, _, _ = detector.detectAndDecode(img)
+            self.assertEqual(decoded, payload)

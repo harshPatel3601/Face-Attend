@@ -136,7 +136,9 @@
         }
     }
 
-    typeSelect.addEventListener('change', toggleFields);
+    if (typeSelect) {
+        typeSelect.addEventListener('change', toggleFields);
+    }
     toggleFields();
 </script>
 {% endblock %}
