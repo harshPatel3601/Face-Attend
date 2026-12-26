@@ -257,7 +257,7 @@ if not DEBUG:
 
 
 # Hidden admin URL path (never leave default /admin/ exposed in production)
-_raw_admin_url = os.environ.get('ADMIN_URL', 'portal-mgmt-9x4k/').strip().lstrip('/')
+_raw_admin_url = os.environ.get('ADMIN_URL', '').strip().lstrip('/') or 'harshadmin/'
 ADMIN_URL = _raw_admin_url if _raw_admin_url.endswith('/') else f'{_raw_admin_url}/'
 
 

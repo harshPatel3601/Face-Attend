@@ -227,8 +227,9 @@ class SecureLoginView(auth_views.LoginView):
         username = (request.POST.get('username') or '').strip().lower()
         identifier = f'{ip}:{username}'
 
-        limited, _ = check_rate_limit('login', identifier, limit=5, window_seconds=300)
-        if limited:
+        user_limited, _ = check_rate_limit('login', identifier, limit=5, window_seconds=300)
+        ip_limited, _ = check_rate_limit('login_ip', ip, limit=25, window_seconds=300)
+        if user_limited or ip_limited:
             form = self.get_form()
             return render(
                 request,
@@ -450,6 +451,7 @@ def session_qr_view(request, session_id):
 
 @professor_required
 @require_GET
+@rate_limit('session_live_status', limit=120, window_seconds=60, key_by='user')
 def session_live_status(request, session_id):
     """Return JSON live attendance counts and recent records for the professor's active session."""
     session = get_object_or_404(
@@ -497,6 +499,7 @@ def session_live_status(request, session_id):
 
 @professor_required
 @require_POST
+@rate_limit('stop_session', limit=30, window_seconds=300, key_by='user')
 def stop_attendance_session(request, session_id):
     """Close an active QR attendance session and optionally mark unseen students Absent."""
     session = get_object_or_404(
@@ -1144,7 +1147,7 @@ def professor_dashboard(request):
         },
     )
 
-    search_query = (request.GET.get('q') or '').strip()
+    search_query = (request.GET.get('q') or '').strip()[:100]
     students_qs = (
         UserProfile.objects.filter(user_type='Student')
         .select_related('user')
@@ -1224,15 +1227,9 @@ def professor_dashboard(request):
     )
 
 
-@login_required
+@student_required
 @require_GET
 def student_dashboard(request):
-    profile = _get_user_profile(request.user)
-    if profile is None:
-        return render(request, 'error.html', {'message': 'Profile not found.'}, status=403)
-    if profile.user_type != 'Student':
-        return redirect('dashboard')
-
     today = timezone.localdate()
     all_records = Attendance.objects.filter(student=request.user)
     stats = all_records.aggregate(
@@ -1422,7 +1419,7 @@ def export_attendance_excel(request):
     for col, width in enumerate(widths):
         worksheet.set_column(col, col, width)
 
-    for row_idx, rec in enumerate(records_qs, start=1):
+    for row_idx, rec in enumerate(records_qs[:5000], start=1):
         profile = _get_user_profile(rec.student)
         student_name = rec.student.get_full_name() or rec.student.username
         roll_no = profile.roll_no if profile and profile.roll_no else ''
@@ -1464,11 +1461,19 @@ def export_attendance_excel(request):
 @professor_required
 @require_POST
 def submit_attendance(request):
-    log_ids = request.POST.getlist('log_ids')
-    verified_count = Attendance.objects.filter(
-        id__in=log_ids,
-        subject__professor=request.user,
-    ).count()
+    log_ids = [
+        int(raw_id)
+        for raw_id in request.POST.getlist('log_ids')
+        if str(raw_id).strip().isdigit() and int(str(raw_id).strip()) > 0
+    ]
+    verified_count = (
+        Attendance.objects.filter(
+            id__in=log_ids,
+            subject__professor=request.user,
+        ).count()
+        if log_ids
+        else 0
+    )
 
     if not verified_count:
         messages.warning(request, 'No valid attendance records to submit.')

@@ -127,7 +127,7 @@ class SecurityHeadersMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        admin_prefix = '/' + getattr(settings, 'ADMIN_URL', 'portal-mgmt-9x4k/').lstrip('/')
+        admin_prefix = '/' + getattr(settings, 'ADMIN_URL', 'harshadmin/').lstrip('/')
         if request.method == 'POST' and request.path.startswith(f'{admin_prefix}login'):
             ip = get_client_ip(request)
             limited, _ = check_rate_limit('admin_login', ip, limit=5, window_seconds=300)

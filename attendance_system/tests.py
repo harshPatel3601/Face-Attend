@@ -855,3 +855,55 @@ class AttendanceSystemTests(TestCase):
                         img[y0:y0 + scale, x0:x0 + scale] = 0
             decoded, _, _ = detector.detectAndDecode(img)
             self.assertEqual(decoded, payload)
+
+    def test_submit_attendance_rejects_malformed_log_ids_without_500(self):
+        self.client.login(username='prof1', password='StrongPassword123!')
+        resp = self.client.post(
+            reverse('submit_attendance'),
+            {'log_ids': ['not-an-int', '-5', '0', 'abc']},
+        )
+        self.assertRedirects(resp, reverse('dashboard'))
+
+    @override_settings(RATE_LIMIT_ENABLED=True)
+    def test_login_per_ip_rate_limit_blocks_password_spraying(self):
+        cache.clear()
+        for idx in range(25):
+            resp = self.client.post(
+                reverse('login'),
+                {'username': f'spray_user_{idx}', 'password': 'WrongPassword!'},
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        blocked = self.client.post(
+            reverse('login'),
+            {'username': 'spray_user_25', 'password': 'WrongPassword!'},
+        )
+        self.assertEqual(blocked.status_code, 429)
+
+    @patch('attendance_system.face_utils.urllib.request.urlopen')
+    @patch('attendance_system.face_utils._is_cloudinary_configured', return_value=True)
+    @patch('attendance_system.face_utils._ensure_cloudinary')
+    def test_cloudinary_ssrf_url_validation_and_sanitized_train_error(
+        self, mock_ensure, _mock_cfg, mock_urlopen
+    ):
+        from .face_utils import _download_dataset_sample, _validate_cloudinary_url, train_model
+
+        for bad_url in (
+            'http://res.cloudinary.com/demo/image/upload/sample.jpg',
+            'https://169.254.169.254/latest/meta-data/',
+            'file:///etc/passwd',
+            'https://evil.example.com/a.jpg',
+        ):
+            with self.assertRaises(ValueError):
+                _validate_cloudinary_url(bad_url)
+            res = _download_dataset_sample({'public_id': 'dataset/10/1', 'secure_url': bad_url})
+            self.assertIsNone(res)
+        mock_urlopen.assert_not_called()
+
+        mock_api = MagicMock()
+        mock_api.resources.side_effect = RuntimeError('secret internal endpoint https://secret-host/leak')
+        mock_ensure.return_value = (MagicMock(), mock_api, MagicMock())
+        ok, msg = train_model()
+        self.assertFalse(ok)
+        self.assertEqual(msg, 'Could not reach Cloudinary dataset. Check configuration and network.')
+        self.assertNotIn('secret-host', msg)

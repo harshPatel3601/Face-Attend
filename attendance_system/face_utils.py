@@ -1,17 +1,23 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import gzip
+import logging
 import os
 import shutil
 import tempfile
 import time
+from urllib.parse import urlparse
 import urllib.request
 
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 MODEL_FOLDER = 'trainer'
 MODEL_PUBLIC_ID_GZ = 'trainer/trainer.yml.gz'
 MODEL_PUBLIC_ID_LEGACY = 'trainer/trainer'
 VERSION_CHECK_TTL_SECONDS = 30.0
+ALLOWED_CLOUDINARY_HOSTS = ('res.cloudinary.com', 'api.cloudinary.com')
+MAX_CLOUD_FETCH_BYTES = 25 * 1024 * 1024  # 25 MB safety cap
 
 _face_detector_cache = None
 _cloudinary_ready = False
@@ -170,6 +176,27 @@ def _list_all_dataset_resources() -> list[dict]:
     return all_resources
 
 
+def _validate_cloudinary_url(url: str) -> None:
+    """Allow only HTTPS URLs hosted on trusted Cloudinary endpoints (SSRF protection)."""
+    if not isinstance(url, str):
+        raise ValueError('Untrusted remote asset URL.')
+    parsed = urlparse(url.strip())
+    host = (parsed.hostname or '').lower()
+    if parsed.scheme != 'https' or host not in ALLOWED_CLOUDINARY_HOSTS:
+        raise ValueError('Untrusted remote asset URL.')
+
+
+def _fetch_trusted_cloudinary_bytes(url: str, timeout: int = 10) -> bytes:
+    """Fetch remote Cloudinary bytes after strict scheme, host, redirect, and size checks."""
+    _validate_cloudinary_url(url)
+    with urllib.request.urlopen(url, timeout=timeout) as resp:
+        _validate_cloudinary_url(resp.geturl())
+        payload = resp.read(MAX_CLOUD_FETCH_BYTES + 1)
+    if len(payload) > MAX_CLOUD_FETCH_BYTES:
+        raise ValueError('Remote asset exceeds maximum allowed size.')
+    return payload
+
+
 def _download_dataset_sample(res: dict):
     """Download and normalize a single Cloudinary face sample."""
     import cv2
@@ -186,8 +213,8 @@ def _download_dataset_sample(res: dict):
         return None
 
     try:
-        with urllib.request.urlopen(url, timeout=10) as resp:
-            arr = np.asarray(bytearray(resp.read()), dtype=np.uint8)
+        raw_bytes = _fetch_trusted_cloudinary_bytes(url, timeout=10)
+        arr = np.asarray(bytearray(raw_bytes), dtype=np.uint8)
         img = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE)
         if img is None:
             return None
@@ -195,7 +222,7 @@ def _download_dataset_sample(res: dict):
             img = cv2.resize(img, (200, 200))
         return sid, cv2.equalizeHist(img)
     except Exception as exc:
-        print(f'Skipping corrupt image {url}: {exc}')
+        logger.warning('Skipping invalid dataset image sample (%s)', type(exc).__name__)
         return None
 
 
@@ -216,7 +243,8 @@ def train_model() -> tuple[bool, str]:
     try:
         image_list = _list_all_dataset_resources()
     except Exception as exc:
-        return False, f'Could not reach Cloudinary dataset: {exc}'
+        logger.warning('Failed to list Cloudinary dataset resources: %s', type(exc).__name__)
+        return False, 'Could not reach Cloudinary dataset. Check configuration and network.'
 
     if not image_list:
         return False, 'No captured face images found in cloud dataset.'
@@ -321,15 +349,16 @@ def get_trained_recognizer():
     local_path = tmp_gz if is_gz else tmp_yml
 
     try:
-        with urllib.request.urlopen(url, timeout=15) as resp, open(local_path, 'wb') as out:
-            shutil.copyfileobj(resp, out)
+        model_bytes = _fetch_trusted_cloudinary_bytes(url, timeout=15)
+        with open(local_path, 'wb') as out:
+            out.write(model_bytes)
         recognizer = cv2.face.LBPHFaceRecognizer_create()
         recognizer.read(local_path)
         _recognizer_cache = recognizer
         _cached_model_version = version_tag
         return _recognizer_cache
     except Exception as exc:
-        print(f'Error loading trainer file: {exc}')
+        logger.warning('Error loading trainer file (%s)', type(exc).__name__)
         return None
 
 
